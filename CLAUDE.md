@@ -17,7 +17,7 @@ Devil's Plan meets Jackbox Party. A static web app (no build step) hosted on Ver
 ## Data under `rooms/CODE/`
 `night/plan`, `night/state`, `night/scores`, `night/reveal`, `players/{id}` (`expected:true` = on the guest list, not joined; filter these out of play), `photos/{id}` (`{url, kind:'default'|'booth', at}`), `games/{runId}/...`.
 
-Style: leaderboard.html and booth.html use the VCT-inspired look (`html.vct` in styles.css). The phone and `?tv=1` screens still use the older style.
+Style: leaderboard.html and booth.html use the VCT-inspired look (`html.vct` in styles.css). The whole app (host, phones, `?tv=1`, games) uses the same look: tokens in `:root`, overrides at the end of styles.css.
 
 ## Conventions
 - Plain ES5-style scripts, no bundler, no framework.

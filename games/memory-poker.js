@@ -254,7 +254,7 @@
             } else h += '<div class="res"><span class="rank">–</span><span>No pick locked</span><span class="pts">+' + (r ? r.pts : 0) + ' ' + esc(cur) + '</span></div>';
             h += '<p>Best available from the grid: ' + esc(RES.best.hand) + ' with ' + esc(bestL.join(' + ')) + '.</p><div class="h3">The grid</div><div class="table"><div class="cards">' +
               RES.cards.map(function (cd, i) { return faceHTML(cd, LET[i], (mineL.indexOf(LET[i]) >= 0 ? 'mine ' : '') + (bestL.indexOf(LET[i]) >= 0 ? 'best' : '') + (mineL.indexOf(LET[i]) < 0 && bestL.indexOf(LET[i]) < 0 ? ' dim' : '')); }).join('') + '</div></div>' +
-              '<p class="hint" style="margin-top:8px">Gold ring: your picks. Blue ring: the best pair.</p></div>';
+              '<p class="hint" style="margin-top:8px">Red ring: your picks. Blue ring: the best pair.</p></div>';
           }
         }
         el.innerHTML = h;

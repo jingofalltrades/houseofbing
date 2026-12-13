@@ -6,7 +6,7 @@ const $=s=>document.querySelector(s);
 let OFFSET=0;const _dn=Date.now.bind(Date);const now=()=>_dn()+OFFSET;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-let db=null,user=null,myId=null,myName='',isHost=false,tab='play',gotState=false;
+let db=null,user=null,myId=null,myName='',isHost=false,isTV=false,tab='play',gotState=false;
 let S={phase:'lobby',round:0},CFG={...DEF},RES=null,SB={rounds:{},adj:{}},PL=[],PICKS={},KEY=null,LP=null;
 let adv=false,saving=false,dirty=false,resetArm=0;
 
@@ -292,6 +292,7 @@ function tickUI(){
 }
 let raf=0;
 function sched(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;
+  if(isTV){renderTV();tickUI();return}
   if(isHost)renderHost();
   if(!isHost||tab==='play')renderPlayer();
   tickUI();
@@ -303,7 +304,7 @@ setInterval(()=>{
   }
 },250);
 // players' view refreshes at the moment time runs out so the lock button disables
-setInterval(()=>{if((S.phase==='pick')&&timeLeft()===0&&(!isHost||tab==='play'))sched()},1000);
+setInterval(()=>{if((S.phase==='pick')&&timeLeft()===0&&(!isHost||tab==='play')&&!isTV)sched()},1000);
 
 function setTab(t){
   tab=t;
@@ -314,11 +315,12 @@ $('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');i
 
 /* ---------- invites ---------- */
 function joinUrl(){return location.origin+location.pathname+'?room='+ROOM}
+function tvUrl(){return joinUrl()+'&tv=1'}
 function qrDataUrl(size){const qr=qrcode(0,'M');qr.addData(joinUrl());qr.make();return qr.createDataURL(size,2)}
 function renderInvite(){
   let img='';
   try{img=qrDataUrl(6)}catch(e){}
-  $('#h-invite').innerHTML=`<h2>Invite players</h2><div class="invite"><div class="qr">${img?`<img src="${img}" alt="QR code to join">`:''}</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">${esc(ROOM)}</div><p class="hint" style="word-break:break-all">${esc(joinUrl())}</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show on screen</button></div></div></div>`;
+  $('#h-invite').innerHTML=`<h2>Invite players</h2><div class="invite"><div class="qr">${img?`<img src="${img}" alt="QR code to join">`:''}</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">${esc(ROOM)}</div><p class="hint" style="word-break:break-all">${esc(joinUrl())}</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show QR on screen</button><a class="btn sm ghost" href="${esc(tvUrl())}" target="_blank" rel="noopener">Open TV screen</a></div><p class="hint" style="margin-top:8px">Open the TV screen link on the laptop or browser hooked up to the TV. It follows the game on its own and has no controls.</p></div></div>`;
 }
 function copyLink(){
   const url=joinUrl();
@@ -358,6 +360,7 @@ function showLanding(fb){
   if(!ROOM){showLanding(fb);return}
   db=fb.room(ROOM);
   fb.onOffset(o=>{OFFSET=o});
+  if(params.get('tv')==='1'){startTV();return}
   try{
     myId=localStorage.getItem('mp-id');
     if(!myId){myId='p'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);localStorage.setItem('mp-id',myId)}

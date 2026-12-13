@@ -14,7 +14,7 @@ It is a static site (no build step) that keeps its shared state in Firebase Real
 ## Running a game
 
 1. Open the site and tap **Create a room**. You get a 4-letter code and a QR code. This device is the host.
-2. Tap **Show on screen** to put the QR on a TV. Guests scan it, enter a name and take a seat. They can also go to the site and type the code.
+2. On the laptop or browser connected to the TV, open the **Open TV screen** link (the room link with `&tv=1` added). It shows the QR code in the lobby, then the timer and cards for each phase, the reveal with standings, and final standings. It has no controls and does not take a seat. Click it once to go full screen. **Show QR on screen** is still there if you only want the QR. Guests scan it, enter a name and take a seat. They can also go to the site and type the code.
 3. Use **Add test bots** to rehearse with a full table before guests arrive.
 4. Set cards, timers and scoring in Game settings. The quick buttons between rounds switch the next round to 8, 12 or 16 cards (16 for sudden death).
 5. Keep the host device open and awake during rounds. It runs the timers and scoring.
@@ -32,6 +32,7 @@ Host on a second device with `?room=CODE&host=1` added to the URL.
 
 - `index.html`: page markup and styles
 - `game.js`: game logic, host and player views, scoring
+- `tv.js`: read-only TV screen (`?room=CODE&tv=1`)
 - `store.js`: Firebase adapter, scoped to a room
 - `firebase-config.js`: your Firebase settings
 - `database.rules.json`: the open rules to paste into Firebase

@@ -6,13 +6,14 @@ Devil's Plan meets Jackbox Party. A static web app (no build step) hosted on Ver
 - `index.html`: markup and script order.
 - `styles.css`: all styles.
 - `core/store.js`: Firebase wrapper (`doc`, `collection`, `scope`).
-- `core/shell.js`: rooms, players, lineup (plan), night state machine, shared scoring, host and player screens.
+- `core/shell.js`: rooms, players, lineup (plan), night state machine, shared scoring, host, player and TV screens (`?tv=1`, read-only).
+- `leaderboard.html`, `leaderboard.js`: TV leaderboard and final reveal for a room. Read-only except `night/reveal`.
 - `games/party-kit.js`: shared helpers for the party games (`HOB.kit`). Load before the games that use it.
 - `games/*.js`: one file per game, registered with `HOB.register`. See `docs/ADDING-A-GAME.md`.
 - `firebase-config.js`: public web config. `database.rules.json`: open rules (private party only).
 
 ## Data under `rooms/CODE/`
-`night/plan`, `night/state`, `night/scores`, `players/{id}`, `games/{runId}/...`.
+`night/plan`, `night/state`, `night/scores`, `night/reveal`, `players/{id}`, `games/{runId}/...`.
 
 ## Conventions
 - Plain ES5-style scripts, no bundler, no framework.
@@ -23,4 +24,5 @@ Devil's Plan meets Jackbox Party. A static web app (no build step) hosted on Ver
 ## Testing
 - `node --check` each script.
 - Pure logic: `node -e "require('./games/memory-poker.js')"`.
+- Unit tests: `node --test tests/*.test.js`. Leaderboard end to end: `node tests/e2e-leaderboard.js`.
 - End to end: serve the folder, stub `firebase` with an in-memory shim, drive host and players in separate Playwright contexts.

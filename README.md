@@ -9,12 +9,18 @@ Devil's Plan meets Jackbox Party. A night of party mini games on everyone's phon
 
 ## Run a night
 1. Open the site and tap **Create a room**. You get a four-letter code and a QR code (Invite tab).
-2. Guests scan the QR code or enter the code, then type a name.
-3. **Lineup tab**: switch games on or off, reorder, edit settings, add story cards.
-4. **Players tab**: add test bots to rehearse, adjust tickets, remove players.
-5. **Run tab**: start the night. Move on with Next, or tap **Run now** on any item to call an audible.
+2. On the computer connected to the TV, open **Open TV screen** from the Invite tab (the join link with `&tv=1`). It shows the QR code in the lobby, each game's shared view, results between games, story cards and final standings. It has no controls and takes no seat. Click it once for full screen.
+3. Guests scan the QR code or enter the code, then type a name.
+4. **Lineup tab**: switch games on or off, reorder, edit settings, add story cards.
+5. **Players tab**: add test bots to rehearse, adjust tickets, remove players.
+6. **Run tab**: start the night. Move on with Next, or tap **Run now** on any item to call an audible.
 
 Keep the host device awake and on this page. It runs the timers.
+
+## Leaderboard on the TV
+The Invite tab has two leaderboard links. **Open on TV** shows everyone's tickets across the night, live, with each game's share and a +N flash when someone scores. Past 8 guests it switches to two columns. **Open with host controls** adds the final reveal: hide every name, then uncover places from last to first. Every screen showing the board follows along, so run it from your phone. Space or the right arrow also reveals the next place, so a presentation clicker works.
+
+Test bots are hidden on the board unless "Show test bots" is ticked (or add `&bots=1` to the address).
 
 ## Games
 - Memory Poker
@@ -25,6 +31,10 @@ Keep the host device awake and on this page. It runs the timers.
 The three party games show their public view (drawings, answers, reveals) on the host's Run tab, so put the host device on the TV for now.
 
 Add more: `docs/ADDING-A-GAME.md`.
+
+## Tests
+- `node --test tests/*.test.js`: leaderboard logic.
+- `node tests/e2e-leaderboard.js`: plays Memory Poker rounds with bots in headless Chromium against `tests/fake-firebase.js` (an in-memory Firebase stand-in) and checks the board and the final reveal. Needs Playwright.
 
 ## Notes
 Rules are open on purpose for a private party. Before any public release, lock the database rules, add a host token and expire old rooms.

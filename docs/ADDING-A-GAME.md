@@ -30,11 +30,12 @@ HOB.register({
 |---|---|
 | `db` | Store scoped to this run: `doc(path)` (get, set, update, delete, onSnapshot) and `collection(path)` (get, onSnapshot). Subscriptions are removed automatically when the run ends. |
 | `hostEl`, `playerEl` | Fresh DOM containers for this run. `hostEl` is null for non-hosts. |
+| `tvEl`, `isTV` | On the TV screen (`?room=CODE&tv=1`), `tvEl` is a full-screen container and `isTV` is true; everywhere else `tvEl` is null. Render a read-only view there; on the TV `playerEl` is detached, so skip player rendering. Never show secret picks. Shared classes live in `styles.css` under "TV screen". If a game draws nothing into `tvEl`, the TV is blank while it runs. |
 | `myId`, `isHost`, `currency` | Who is running this code. |
 | `now()` | Server-synced clock in ms. Use it for every timer. |
 | `settings()`, `onSettings(cb)`, `setSettings(patch)` | Current settings. They change live when the host edits the Lineup tab. `setSettings` is host only. |
 | `players()`, `onPlayers(cb)` | Array of `{id, name, bot?}`. |
-| `totals()` | Overall tickets per player id. |
+| `totals()`, `onTotals(cb)` | Overall tickets per player id, and a callback when they change. |
 | `setScores(map)` | Host only. Report this game's points as `{playerId: points}`. Call again to correct them. |
 | `finish()` | Host only. Ends the game and shows standings. |
 | `interval(fn, ms)` | A timer cleared when the run ends. |

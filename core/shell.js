@@ -82,23 +82,59 @@
   function introLines(it) { return NAR && it ? NAR.lines(it.game, settingsOf(it), PL.length) : []; }
   function introFacts(it) { return NAR && it ? NAR.facts(it.game, settingsOf(it), PL.length) : { rows: [] }; }
   function introStart() { if (NS.phase !== 'intro') return; var st = Object.assign({}, NS, { phase: 'running' }); delete st.intro; enq(function () { return db.doc('night/state').set(clean(st)); }); }
-  function introPlay(from) {
+  /* from: the line to play from. step (-1 previous, 0 replay, 1 next, 'end' skip to the summary card) moves
+     relative to the line the TV is on, so the host needs no copy of the TV's position. */
+  function introPlay(from, step) {
     var it = curItem(); if (!it || it.type !== 'game' || !NS.run) return;
-    var st = Object.assign({}, NS, { phase: 'intro', intro: { n: rid(), from: from || 0 } });
+    var intro = { n: rid(), from: from || 0 }; if (step != null) intro.step = step;
+    var st = Object.assign({}, NS, { phase: 'intro', intro: intro });
     enq(function () { return db.doc('night/state').set(clean(st)); });
   }
   var narOpen = false;
   /* The TV plays the intro: NS.intro.n changes on every start or replay, NS.intro.from is the first line. */
-  var TVN = { n: null, i: 0, done: false, player: null };
+  var TVN = { n: null, i: 0, done: false, player: null, k: 0 };
   function tvIntroSync() {
     var it = curItem(), on = isTV && NAR && it && it.type === 'game' && NS.phase === 'intro' && NS.intro;
     if (!on) { if (TVN.player) TVN.player.stop(); TVN.n = null; return; }
     if (TVN.n === NS.intro.n) return;
-    TVN.n = NS.intro.n; TVN.done = false; TVN.i = NS.intro.from || 0;
-    if (TVN.player) TVN.player.stop();
+    var was = TVN.n, step = NS.intro.step, at = TVN.done ? introLines(it).length : TVN.i;
+    TVN.n = NS.intro.n;
+    if (step === 'end') tvIntroGo(Infinity);
+    else if (step != null && was) tvIntroGo(at + (+step || 0));
+    else tvIntroGo(NS.intro.from || 0);
+  }
+  /* Play the intro on this TV from line i (past the last line: the summary card). */
+  function tvIntroGo(i) {
+    var it = curItem(); if (!it || !NAR) return;
     var ls = introLines(it);
-    TVN.player = new NAR.Player({ game: it.game, onLine: function (i, L) { TVN.i = i; if (window.HOBExplainer && HOBExplainer.has(it.game)) HOBExplainer.hit(L.show === 'title' || L.scene === 'title' ? 'boom' : 'step'); sched(); }, onEnd: function () { TVN.done = true; sched(); } });
+    if (TVN.player) TVN.player.stop();
+    if (i >= ls.length) { TVN.done = true; TVN.i = ls.length - 1; sched(); return; }
+    TVN.done = false; TVN.i = Math.max(0, i);
+    TVN.player = new NAR.Player({ game: it.game, onLine: function (j, L) {
+      TVN.i = j; TVN.k++;
+      var XP = window.HOBExplainer;
+      if (XP && XP.has(it.game)) {
+        if (L.show === 'title' || L.scene === 'title') XP.hit('boom');
+        else { XP.hit('step'); setTimeout(function () { XP.hit('slam'); }, 260); } // swipe out, then the next picture lands
+      }
+      sched();
+    }, onEnd: function () { TVN.done = true; sched(); } });
     TVN.player.play(ls, TVN.i);
+    sched();
+  }
+  function tvIntroOn() { var it = curItem(); return !!(isTV && NAR && it && it.type === 'game' && NS.phase === 'intro' && NS.intro && TVN.n); }
+  /* Until someone taps or clicks the TV, browsers keep it silent: a large prompt says so. */
+  function unmuteHTML() {
+    return NAR.prefs().sound !== 'off' && NAR.isBlocked() ? '<div class="nar-unmute" role="button"><b>Tap or click anywhere for sound</b><span>The narrator can\'t speak until this screen has been touched once</span></div>' : '';
+  }
+  function introKeyStep(e) {
+    if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || '')) return null;
+    var k = e.key;
+    if (k === 'ArrowRight' || k === 'PageDown') return 1;
+    if (k === 'ArrowLeft' || k === 'PageUp') return -1;
+    if (k === 'r' || k === 'R' || k === 'ArrowUp') return 0;
+    if (k === 'End' || k === 'Escape') return 'end';
+    return null;
   }
   function tvIntroHTML(it) {
     var ls = introLines(it), i = Math.max(0, Math.min(TVN.i, ls.length - 1)), L = ls[i] || { text: '', show: '' }, f = introFacts(it);
@@ -115,7 +151,7 @@
     var pips = ls.map(function (x, j) { return '<i class="' + (TVN.done || j < i ? 'done' : j === i ? 'on' : '') + '"></i>'; }).join('');
     return '<div class="nar nar-' + (show || 'plain') + '">' + tvHead('How to play' + (gn ? ' · ' + gn : ''), esc(it.title)) +
       '<div class="nar-stage' + (panel ? ' has-panel' : '') + '"><div class="nar-say">' + say + '</div>' + (panel ? '<aside class="nar-panel">' + panel + '</aside>' : '') + '</div>' +
-      '<div class="nar-foot"><div class="nar-pips">' + pips + '</div>' + (NAR.prefs().sound !== 'off' && NAR.isBlocked() ? '<span class="nar-hint">Click the screen once to let the narrator speak</span>' : '') + '</div></div>';
+      '<div class="nar-foot"><div class="nar-pips">' + pips + '</div></div>' + unmuteHTML() + '</div>';
   }
   /* Animated explainer (core/explainer.js, narration/scenes.js): a badge with the game's name, the
      line's scene, and the narrator's words as a subtitle. The two example players are the first
@@ -125,11 +161,11 @@
     var stage = HOBExplainer.html(it.game, L, f, { players: players, face: function (p) { return face(p, 'tile'); }, title: it.title, gameNo: gn });
     var pips = ls.map(function (x, j) { return '<i class="' + (j < i ? 'done' : j === i ? 'on' : '') + '"></i>'; }).join('');
     var isTitle = (L.scene || (L.show === 'title' ? 'title' : '')) === 'title';
-    return '<div class="nar xp' + (isTitle ? ' xp-is-title' : '') + '" data-line="' + i + '">' +
+    return '<div class="nar xp' + (isTitle ? ' xp-is-title' : '') + '" data-line="' + i + '" data-k="' + TVN.k + '">' +
       '<div class="xp-badge"><span>How to play' + (gn ? ' · ' + esc(gn) : '') + '</span><b>' + esc(it.title) + '</b></div>' +
       '<div class="xp-stage">' + stage + '</div>' +
       '<div class="xp-cap"><p class="nar-line" data-i="' + i + '">' + esc(L.text) + '</p></div>' +
-      '<div class="nar-foot"><div class="nar-pips">' + pips + '</div>' + (NAR.prefs().sound !== 'off' && NAR.isBlocked() ? '<span class="nar-hint">Click the screen once to let the narrator speak</span>' : '') + '</div></div>';
+      '<div class="nar-foot"><div class="nar-pips">' + pips + '</div><span class="nar-keys">← → step · R replay</span></div>' + unmuteHTML() + '</div>';
   }
   function gameNumber(it) {
     var gs = items().filter(function (x) { return x.type === 'game' && x.enabled !== false; });
@@ -467,7 +503,8 @@
       var nextLabel = nk ? 'Next: ' + esc(nt) : 'End the night';
       if (it && it.type === 'game' && NS.phase === 'intro') {
         status = esc(it.title) + ' · narrated intro';
-        btns = '<button class="btn" data-act="intro-start">Start the game</button><button class="btn ghost" data-act="intro-replay">Replay intro</button><button class="btn ghost" data-act="next">Skip. ' + nextLabel + '</button>';
+        btns = '<div class="nar-ctl" role="group" aria-label="Intro slides"><button class="btn ghost" data-act="intro-step" data-step="-1" title="Previous slide (←)">◀ Previous</button><button class="btn ghost" data-act="intro-step" data-step="0" title="Replay this slide (R)">↻ Replay slide</button><button class="btn ghost" data-act="intro-step" data-step="1" title="Next slide (→)">Next ▶</button><button class="btn ghost" data-act="intro-step" data-step="end" title="Skip to the summary (End)">Skip to summary</button></div>' +
+          '<button class="btn" data-act="intro-start">Start the game</button><button class="btn ghost" data-act="intro-replay">Replay intro</button><button class="btn ghost" data-act="next">Skip game. ' + nextLabel + '</button>';
         var ls = introLines(it);
         btns += '<details class="nar-lines"' + (narOpen ? ' open' : '') + '><summary>Intro lines · play from any line</summary><ol>' + ls.map(function (L, i) {
           return '<li><button class="btn ghost sm" data-act="intro-from" data-i="' + i + '" aria-label="Play from line ' + (i + 1) + '">▶</button><span>' + esc(L.text) + '</span></li>';
@@ -564,6 +601,7 @@
     else if (a === 'end-game') endGame();
     else if (a === 'intro-start') introStart();
     else if (a === 'intro-replay') introPlay(0);
+    else if (a === 'intro-step') introPlay(0, b.dataset.step === 'end' ? 'end' : +b.dataset.step);
     else if (a === 'intro-from') introPlay(+b.dataset.i || 0);
     else if (a === 'back-lobby') backToLobby();
     else if (a === 'back') back();
@@ -638,7 +676,17 @@
         '<div class="tv-side"><div class="tv-sub">' + PL.length + ' at the table' + (ROSTER.length ? ' · ' + ROSTER.length + ' on the way' : '') + '</div><div class="tv-faces">' +
         (PL.concat(ROSTER).map(function (p) { return '<span class="tv-guest' + (p.expected ? ' away' : '') + '">' + face(p, 'tile') + '<b>' + esc(p.name) + '</b></span>'; }).join('') || '<em>Waiting for players</em>') + '</div></div></div>';
     }
-    if (el._h !== h) { el.innerHTML = h; el._h = h; fitFaces(); }
+    if (el._h !== h) {
+      // explainer: a new slide swipes the old picture out to the left while the background stays
+      var old = el.querySelector('.nar.xp'), oldScene = old && old.querySelector('.xp-stage>.xp-scene:not(.xp-leaving)');
+      el.innerHTML = h; el._h = h; fitFaces();
+      var nu = el.querySelector('.nar.xp');
+      if (old && nu && oldScene && (old.dataset.line !== nu.dataset.line || old.dataset.k !== nu.dataset.k)) {
+        nu.classList.add('xp-swap'); oldScene.classList.add('xp-leaving');
+        nu.querySelector('.xp-stage').appendChild(oldScene);
+        setTimeout(function () { if (oldScene.parentNode) oldScene.parentNode.removeChild(oldScene); }, 400);
+      }
+    }
   }
   /* TV lobby: pick the column count that gives the biggest 3:4 tiles while every guest
      (photo plus name) still fits in the space beside the QR code. */
@@ -720,7 +768,12 @@
       $('#tv').hidden = false;
       var wake = function () { try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(function () { }); } catch (e) { } };
       wake(); document.addEventListener('visibilitychange', function () { if (!document.hidden) wake(); });
-      $('#tv').addEventListener('click', function () { sched(); setTimeout(sched, 300); try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { } });
+      $('#tv').addEventListener('click', function () {
+        // the first tap turns the sound on: unlock speech and Web Audio inside the tap, then replay the slide with sound
+        var muted = !!document.querySelector('.nar-unmute'); // (the browser counts the tap as activation before click fires)
+        if (NAR) NAR.unlock(); if (window.HOBExplainer) HOBExplainer.unlock();
+        if (muted && tvIntroOn() && !TVN.done) { tvIntroGo(TVN.i); return; }
+        sched(); setTimeout(sched, 300); try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { } });
     } else try {
       myId = localStorage.getItem('mp-id');
       if (!myId) { myId = 'p' + Math.random().toString(36).slice(2, 10) + _dn().toString(36); localStorage.setItem('mp-id', myId); }
@@ -735,8 +788,21 @@
     document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
     $('#subtabs').addEventListener('click', function (e) { var b = e.target.closest('[data-sub]'); if (b) { sub = b.dataset.sub; sched(); } });
     $('#big').addEventListener('click', function () { $('#big').hidden = true; });
-    if (isTV) { }
+    if (isTV) {
+      // a keyboard or presentation clicker on the TV steps through the intro on this screen
+      document.addEventListener('keydown', function (e) {
+        if (!tvIntroOn()) return;
+        var st = introKeyStep(e); if (st === null) return;
+        e.preventDefault(); if (NAR) NAR.unlock(); if (window.HOBExplainer) HOBExplainer.unlock();
+        tvIntroGo(st === 'end' ? Infinity : (TVN.done ? introLines(curItem()).length : TVN.i) + st);
+      });
+    }
     else if (isHost) {
+      document.addEventListener('keydown', function (e) {
+        if (NS.phase !== 'intro' || tab !== 'host') return;
+        var st = introKeyStep(e); if (st === null) return;
+        e.preventDefault(); introPlay(0, st);
+      });
       buildPlayersTab(); renderInvite();
       $('#hv').addEventListener('click', onHostClick);
       $('#sub-lineup').addEventListener('change', onLineupChange);

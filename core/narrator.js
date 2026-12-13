@@ -163,7 +163,9 @@
         u.onstart = function () { ok = true; blocked = false; };
         u.onend = fin;
         u.onerror = function (e) { if (e && e.error === 'not-allowed') blocked = true; if (!ok) { clearTimeout(guard); timed().then(done); } else fin(); };
-        synth.cancel(); synth.speak(u);
+        tok.u = u; // Chrome drops the end event of an utterance nothing holds on to
+        // Chrome can swallow an utterance spoken straight after cancel(), so give it a moment
+        if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(function () { if (!tok.dead) synth.speak(u); }, 80); } else synth.speak(u);
       });
     });
   }
@@ -191,10 +193,22 @@
     };
   }
 
+  /* Call from a click or tap. Phones and browsers keep speech and recordings silent until the page has
+     been touched; speaking a silent word inside the tap opens the gate for the rest of the visit. */
+  function unlock() {
+    blocked = false;
+    try { if (synth && window.SpeechSynthesisUtterance) { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } } catch (e) { }
+    try { var a = new Audio('data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA=='); a.play().catch(function () { }); } catch (e) { }
+  }
+  var unlocked = false;
+  function activated() { return unlocked || !!(navigator.userActivation && navigator.userActivation.hasBeenActive); }
+
   Object.assign(api, {
+    unlock: function () { unlocked = true; unlock(); },
     prefs: prefs, setPrefs: setPrefs, findAudio: findAudio, preload: preload, forget: forget,
     voices: voices, pickVoice: pickVoice, say: say, Player: Player,
-    isBlocked: function () { return blocked || !!(navigator.userActivation && !navigator.userActivation.hasBeenActive); },
+    // true until someone clicks or taps the page (or when the browser refused to play)
+    isBlocked: function () { return blocked || !activated(); },
     canSpeak: function () { return !!synth; }
   });
   window.HOBNarrator = api;

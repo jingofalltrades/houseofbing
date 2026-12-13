@@ -1,7 +1,8 @@
 // Browser run of the narrated game intros against the in-memory Firebase stand-in. Needs Playwright.
 // Run: node tests/e2e-intro.js   (OUT=dir to keep screenshots)
 // Host starts the night; the TV plays Memory Poker's animated explainer (one line has a recording, the rest are text),
-// the phone shows the short how-to card, host replays from a line and starts the game. A game with the
+// the phone shows the short how-to card, the TV asks for a tap for sound, host and TV keys step through slides,
+// host replays from a line and starts the game. A game with the
 // intro switched off starts straight away. narrator.html lists the lines and finds the recording.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), os = require('os');
@@ -61,6 +62,12 @@ function wav(sec) {
   await host.click('[data-act=start-night]');
   await host.waitForSelector('[data-act=intro-start]');
   await tvp.waitForSelector('.nar .nar-big');
+  // sound: the TV asks for a tap until it has been touched; the tap clears the prompt and replays the slide
+  if (!(await tvp.isVisible('.nar-unmute'))) fail('no tap-for-sound prompt before the TV was touched ' + await tvp.evaluate(() => JSON.stringify([HOBNarrator.isBlocked(), navigator.userActivation.hasBeenActive, HOBNarrator.prefs()])));
+  const k0 = await tvp.getAttribute('.nar', 'data-k');
+  await tvp.click('.nar-unmute');
+  await tvp.waitForSelector('.nar-unmute', { state: 'detached', timeout: 3000 }).catch(() => fail('sound prompt stayed after a tap'));
+  if (await tvp.getAttribute('.nar', 'data-k') === k0) fail('tap did not replay the slide');
   const big = await tvp.textContent('.nar-big'); if (!/Memory Poker/.test(big)) fail('tv title ' + big);
   await tvp.waitForSelector('.nar-line[data-i="1"]', { timeout: 6000 }).catch(() => fail('tv did not move past the recorded line'));
   if (audioGets < 1) fail('recording was not played');
@@ -87,6 +94,18 @@ function wav(sec) {
   await tvp.screenshot({ path: path.join(OUT, 'intro-tv-score.png') });
   await host.click('[data-act=intro-from][data-i="0"]'); await tvp.waitForSelector('.nar-big'); await tvp.waitForTimeout(900);
   await tvp.screenshot({ path: path.join(OUT, 'intro-tv-title.png') });
+  // slide controls: host buttons move relative to the TV's slide; the old picture swipes out
+  await host.click('[data-act=intro-from][data-i="3"]'); await tvp.waitForSelector('.nar[data-line="3"]');
+  await host.click('[data-act=intro-step][data-step="1"]'); await tvp.waitForSelector('.nar[data-line="4"]').catch(() => fail('host next'));
+  if (!(await tvp.$('.nar.xp-swap .xp-leaving'))) fail('no swipe out on next');
+  await host.click('[data-act=intro-step][data-step="-1"]'); await tvp.waitForSelector('.nar[data-line="3"]').catch(() => fail('host previous'));
+  const k1 = await tvp.getAttribute('.nar', 'data-k');
+  await host.click('[data-act=intro-step][data-step="0"]'); await tvp.waitForTimeout(400);
+  if (await tvp.getAttribute('.nar', 'data-k') === k1 || await tvp.getAttribute('.nar', 'data-line') !== '3') fail('host replay slide');
+  await tvp.keyboard.press('ArrowRight'); await tvp.waitForSelector('.nar[data-line="4"]').catch(() => fail('TV right arrow'));
+  await tvp.keyboard.press('ArrowLeft'); await tvp.waitForSelector('.nar[data-line="3"]').catch(() => fail('TV left arrow'));
+  await host.keyboard.press('ArrowRight'); await tvp.waitForSelector('.nar[data-line="4"]').catch(() => fail('host right arrow'));
+  await host.click('[data-act=intro-step][data-step="end"]'); await tvp.waitForSelector('.nar-wait').catch(() => fail('skip to summary'));
   await host.click('[data-act=intro-from][data-i="9"]');
   await tvp.waitForSelector('.nar-wait', { timeout: 8000 }).catch(() => fail('intro did not reach its end card'));
   await tvp.waitForTimeout(900);

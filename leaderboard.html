@@ -4,13 +4,13 @@
 <title>The House of Bing leaderboard</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <div id="app">
   <header>
-    <div><h1 id="title">The House of Bing</h1><div class="sub" id="subtitle">Leaderboard</div></div>
+    <div><div class="deco" aria-hidden="true"><i></i><span>◆</span><i></i></div><h1 id="title">The House of Bing</h1><div class="sub" id="subtitle">Leaderboard</div></div>
     <div class="row"><span class="chip" id="status">connecting</span></div>
   </header>
   <div id="msg"></div>
@@ -47,6 +47,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <script src="firebase-config.js"></script>
 <script src="core/store.js"></script>
+<script src="core/portrait.js"></script>
 <script src="leaderboard.js"></script>
 </body>
 </html>

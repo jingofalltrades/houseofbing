@@ -95,7 +95,13 @@
   }
 
   /* ---------- players ---------- */
-  function joinPlayer(name) { return db.doc('players/' + myId).set({ name: name, joinedAt: now() }); }
+  function joinPlayer(name, photo) { var d = { name: name, joinedAt: now() }; if (photo) d.photo = photo; return db.doc('players/' + myId).set(d); }
+  // A guest's photo: a small square JPEG (see core/portrait.js), kept on this device for next time.
+  function savedPhoto() { try { return localStorage.getItem('mp-photo') || ''; } catch (e) { return ''; } }
+  function pickPhoto(input, done) {
+    var f = input.files && input.files[0]; if (!f || !window.HOBPortrait) return;
+    HOBPortrait.fromFile(f).then(function (url) { try { localStorage.setItem('mp-photo', url); } catch (e) { } done(url); }, function (e) { flash(e.message); });
+  }
   function removePlayer(id) { enq(function () { return db.doc('players/' + id).delete(); }); }
   function addBots(n) {
     var names = shuffle(['Mina', 'Joon', 'Haru', 'Priya', 'Dev', 'Noor', 'Tess', 'Kofi', 'Lena', 'Omar', 'Yuki', 'Ravi', 'Ines', 'Theo', 'Zara', 'Milo', 'Anya', 'Bruno', 'Cleo', 'Dax']), base = _dn();
@@ -164,21 +170,28 @@
     var el = $('#pv-join');
     if (el.dataset.built) return;
     el.dataset.built = '1';
-    el.innerHTML = '<div class="card"><h2>Take a seat</h2><p>Pick the name the group will see on the scoreboard.</p><label for="nm">Your name</label><input id="nm" type="text" maxlength="20" value="' + esc(myName) + '" autocomplete="off"><div style="margin-top:12px"><button class="btn block" id="joinbtn">Join the night</button></div></div>';
+    var photo = savedPhoto();
+    var face = function () { return window.HOBPortrait ? HOBPortrait.html({ id: myId, photo: photo }, 'join-face') : ''; };
+    el.innerHTML = '<div class="card"><h2>Take a seat</h2><p>Pick the name the group will see on the scoreboard.</p><label for="nm">Your name</label><input id="nm" type="text" maxlength="20" value="' + esc(myName) + '" autocomplete="off">' +
+      '<div class="join-photo"><span id="join-face">' + face() + '</span><div><label class="btn ghost sm" for="photo-in">' + (photo ? 'Change photo' : 'Add a photo') + '</label><input id="photo-in" type="file" accept="image/*" capture="user" hidden><p class="hint" style="margin:6px 0 0">Optional. Shows on the TV leaderboard. Without one you get a drawn portrait.</p></div></div>' +
+      '<div style="margin-top:12px"><button class="btn block" id="joinbtn">Join the night</button></div></div>';
+    $('#photo-in').onchange = function () { pickPhoto(this, function (url) { photo = url; $('#join-face').innerHTML = face(); $('label[for=photo-in]').textContent = 'Change photo'; }); };
     var go = function () {
       var v = ($('#nm').value.trim() || 'Guest').slice(0, 20);
       try { localStorage.setItem('mp-name', v); } catch (e) { }
       $('#joinbtn').disabled = true;
-      joinPlayer(v).catch(function () { $('#joinbtn').disabled = false; flash('Could not join. Check your connection and try again.'); });
+      joinPlayer(v, photo).catch(function () { $('#joinbtn').disabled = false; flash('Could not join. Check your connection and try again.'); });
     };
     $('#joinbtn').onclick = go;
     $('#nm').onkeydown = function (e) { if (e.key === 'Enter') go(); };
   }
   function renderPlayer() {
     var me = PL.find(function (p) { return p.id === myId; });
-    if (!me) { $('#pv-head').innerHTML = ''; renderJoin(); showScreen('join'); return; }
+    if (!me) { $('#pv-head').innerHTML = ''; $('#pv-head').dataset.html = ''; renderJoin(); showScreen('join'); return; }
     $('#pv-join').dataset.built = '';
-    $('#pv-head').innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:12px"><b>' + esc(me.name) + '</b><span class="chip">' + total(myId) + ' ' + CURRENCY + '</span></div>';
+    // only rewrite the header when it changes, so the photo picker is not swapped out while it is open
+    var head = '<div class="row" style="justify-content:space-between;margin-bottom:12px"><label class="me-face" for="photo-head" title="Change photo">' + (window.HOBPortrait ? HOBPortrait.html(me, 'mini') : '') + '<b>' + esc(me.name) + '</b></label><input id="photo-head" type="file" accept="image/*" capture="user" hidden><span class="chip">' + total(myId) + ' ' + CURRENCY + '</span></div>';
+    if ($('#pv-head').dataset.html !== head) { $('#pv-head').innerHTML = head; $('#pv-head').dataset.html = head; }
     var which = 'lobby', it = curItem();
     if (NS.mode === 'end') which = 'end';
     else if (it && it.type === 'story') which = 'story';
@@ -436,6 +449,9 @@
     document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
     $('#subtabs').addEventListener('click', function (e) { var b = e.target.closest('[data-sub]'); if (b) { sub = b.dataset.sub; sched(); } });
     $('#big').addEventListener('click', function () { $('#big').hidden = true; });
+    $('#pv-head').addEventListener('change', function (e) {
+      if (e.target.id === 'photo-head') pickPhoto(e.target, function (url) { enq(function () { return db.doc('players/' + myId).update({ photo: url }); }); });
+    });
     if (isTV) { }
     else if (isHost) {
       buildPlayersTab(); renderInvite();

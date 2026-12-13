@@ -47,30 +47,41 @@
   function flash(t) { var m = $('#msg'); m.innerHTML = '<div class="flash"></div>'; m.firstChild.textContent = t; clearTimeout(flash.t); flash.t = setTimeout(function () { m.innerHTML = ''; }, 6000); }
   var rows = function () { return standings(PL, SC, { hideBots: !showBots }); };
 
+  // Grid shape for n guests, so everyone fits on one TV screen (about 20 at the party).
+  function gridFor(n) {
+    var cols = n <= 4 ? Math.max(n, 1) : n <= 8 ? 4 : n <= 10 ? 5 : n <= 12 ? 6 : n <= 15 ? 5 : n <= 18 ? 6 : n <= 21 ? 7 : 8;
+    return { cols: cols, rows: Math.max(1, Math.ceil(n / cols)) };
+  }
+  var byId = function (id) { return PL.find(function (p) { return p.id === id; }) || { id: id }; };
+
   function render() {
-    var list = rows(), n = list.length, hid = hiddenCount(n, RV), t = Date.now(), c = esc(CURRENCY);
+    var list = rows(), n = list.length, hid = hiddenCount(n, RV), t = Date.now(), c = esc(CURRENCY), g = gridFor(n);
     $('#subtitle').textContent = 'Leaderboard · ' + CURRENCY;
-    $('#board').classList.toggle('dense', n > 8);
-    $('#board').style.setProperty('--half', Math.ceil(n / 2));
+    $('#board').style.setProperty('--cols', g.cols);
+    $('#board').style.setProperty('--rows', g.rows);
+    $('#board').classList.toggle('dense', g.rows > 2);
     var bots = PL.filter(function (p) { return p.bot; }).length;
     if (!n) {
       $('#board').innerHTML = '<li class="empty" style="display:block">' +
         (bots && !showBots ? 'Only test bots so far. Tick "Show test bots" to see them.' : 'Nobody has joined yet.') + '</li>';
     } else {
       $('#board').innerHTML = list.map(function (r, i) {
-        var hidden = i < hid, d = deltas[r.id], live = !hidden && d && t - d.t < 8000, cls = [];
+        // no +N badges during the final reveal: they would give away who scored last
+        var hidden = i < hid, d = deltas[r.id], live = !RV.on && d && t - d.t < 8000, cls = [];
         if (!hidden && r.rank <= 3) cls.push('p' + r.rank);
         if (hidden) cls.push('hidden');
         if (live) cls.push('bump');
         if (!hidden && justShown === r.id) cls.push('just');
         var games = r.byGame.map(function (g) { return '<span>' + esc(g.title) + ' ' + g.pts + '</span>'; }).join('');
         var badge = live ? '<span class="delta' + (d.v < 0 ? ' neg' : '') + '">' + (d.v > 0 ? '+' : '') + d.v + '</span>' : '';
-        return '<li class="' + cls.join(' ') + '"><span class="rk">' + (hidden ? '?' : r.rank) + '</span>' +
-          '<div style="min-width:0"><div class="nm">' + (hidden ? '• • •' : esc(r.name) + badge) + '</div><div class="games">' + (hidden ? '<span>hidden</span>' : games) + '</div></div>' +
+        var face = hidden ? '<span class="portrait back"><b>?</b></span>' : (window.HOBPortrait ? HOBPortrait.html(byId(r.id)) : '');
+        return '<li class="' + cls.join(' ') + '"><span class="rk">' + (hidden ? '?' : r.rank) + '</span>' + badge +
+          '<span class="frame">' + face + '</span>' +
+          '<div class="nm">' + (hidden ? '• • •' : esc(r.name)) + '</div><div class="games">' + (hidden ? '<span>hidden</span>' : games) + '</div>' +
           '<div class="tot">' + (hidden ? '000' : r.total) + '<span class="cur">' + c + '</span></div></li>';
       }).join('');
     }
-    $('#ticker').textContent = RV.on ? 'Final reveal in progress' : events.slice(-3).reverse().map(function (e) { return e.name + ' ' + (e.v > 0 ? '+' : '') + e.v; }).join('   ·   ');
+    $('#ticker').textContent = RV.on ? (hid ? 'Final reveal in progress' : 'Final standings') : events.slice(-3).reverse().map(function (e) { return e.name + ' ' + (e.v > 0 ? '+' : '') + e.v; }).join('   ·   ');
     if (!$('#host').hidden) {
       var shown = Math.min(RV.shown || 0, n);
       $('#rv-state').textContent = RV.on ? 'Revealed ' + shown + ' of ' + n + '. ' + (shown >= n ? 'Everyone is shown.' : 'Next up: place ' + list[n - 1 - shown].rank + '.') : 'Board is showing normally.';

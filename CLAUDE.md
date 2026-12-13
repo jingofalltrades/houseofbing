@@ -6,6 +6,7 @@ Devil's Plan meets Jackbox Party. A static web app (no build step) hosted on Ver
 - `index.html`: markup and script order.
 - `styles.css`: all styles.
 - `core/store.js`: Firebase wrapper (`doc`, `collection`, `scope`).
+- `core/portrait.js`: `HOBPortrait`, drawn stand-in portraits per player id, or the guest's photo (`players/{id}/photo`, 160px JPEG data URL).
 - `core/shell.js`: rooms, players, lineup (plan), night state machine, shared scoring, host, player and TV screens (`?tv=1`, read-only).
 - `leaderboard.html`, `leaderboard.js`: TV leaderboard and final reveal for a room. Read-only except `night/reveal`.
 - `games/party-kit.js`: shared helpers for the party games (`HOB.kit`). Load before the games that use it.

@@ -36,6 +36,7 @@ HOB.register({
 | `settings()`, `onSettings(cb)`, `setSettings(patch)` | Current settings. They change live when the host edits the Lineup tab. `setSettings` is host only. |
 | `players()`, `onPlayers(cb)` | Array of `{id, name, bot?}`. |
 | `totals()`, `onTotals(cb)` | Overall tickets per player id, and a callback when they change. |
+| `face(id)` | HTML for that guest's photo (booth or default, from `photos/{id}`) or their drawn portrait, 3:4. Put it before the name inside `.nm`, with the name in `<span class="nm-t">`. |
 | `setScores(map)` | Host only. Report this game's points as `{playerId: points}`. Call again to correct them. |
 | `finish()` | Host only. Ends the game and shows standings. |
 | `interval(fn, ms)` | A timer cleared when the run ends. |

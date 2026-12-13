@@ -15,7 +15,7 @@ Devil's Plan meets Jackbox Party. A static web app (no build step) hosted on Ver
 - `firebase-config.js`: public web config. `database.rules.json`: open rules (private party only).
 
 ## Data under `rooms/CODE/`
-`night/plan`, `night/state`, `night/scores`, `night/reveal`, `players/{id}` (`expected:true` = on the guest list, not joined; filter these out of play), `photos/{id}` (`{url, kind:'default'|'booth', at}`), `games/{runId}/...`.
+`night/plan`, `night/state`, `night/scores` (`runs/{id}` carry `key` (lineup item) and `done`; a replay moves the earlier run to `replaced/`), `night/reveal`, `players/{id}` (`expected:true` = on the guest list, not joined; filter these out of play), `photos/{id}` (`{url, kind:'default'|'booth', at}`), `games/{runId}/...`.
 
 Style: leaderboard.html and booth.html use the VCT-inspired look (`html.vct` in styles.css). The whole app (host, phones, `?tv=1`, games) uses the same look: tokens in `:root`, overrides at the end of styles.css.
 
@@ -28,5 +28,5 @@ Style: leaderboard.html and booth.html use the VCT-inspired look (`html.vct` in 
 ## Testing
 - `node --check` each script.
 - Pure logic: `node -e "require('./games/memory-poker.js')"`.
-- Unit tests: `node --test tests/*.test.js`. Leaderboard end to end: `node tests/e2e-leaderboard.js`. Guest photos on every screen: `node tests/e2e-photos.js`.
+- Unit tests: `node --test tests/*.test.js`. Leaderboard end to end: `node tests/e2e-leaderboard.js`. Guest photos on every screen: `node tests/e2e-photos.js`. Host back/restart: `node tests/e2e-back.js`.
 - End to end: serve the folder, stub `firebase` with an in-memory shim, drive host and players in separate Playwright contexts.

@@ -503,3 +503,5 @@ input[type=checkbox],input[type=radio]{accent-color:var(--brass)}
 .frag-tres em{font:400 4vh var(--display);font-style:normal;text-align:center}
 .frag-tres b{font-size:4vh;color:var(--bad);text-align:center}
 .frag-tres.ok b{color:var(--good)}
+/* host: back / restart controls with a two-tap confirm */
+.recover .confirm-note{flex-basis:100%;margin:2px 0 0;color:var(--ink)}

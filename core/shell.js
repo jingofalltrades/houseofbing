@@ -13,7 +13,7 @@
   var db = null, fb = null, myId = null, myName = '', isHost = false, isTV = false, tab = 'play', sub = 'run', gotState = false, OFFSET = 0;
   var _dn = Date.now.bind(Date);
   var now = function () { return _dn() + OFFSET; };
-  var PL = [], ROSTER = [], PH = {}, PLAN = null, DEFAULT = null, NS = { mode: 'lobby' }, SC = { games: {}, runs: {}, adj: {} }, RUN = null;
+  var PL = [], ROSTER = [], PH = {}, PLAN = null, DEFAULT = null, NS = { mode: 'lobby' }, SC = { games: {}, runs: {}, adj: {} }, RV = { on: false, shown: 0 }, RUN = null;
   var OPEN = new Set(), resetArm = 0;
 
   /* ---------- small helpers ---------- */
@@ -156,6 +156,64 @@
     }).join('');
     return '<ul class="lb">' + (li || '<li><span></span><span class="hint">No players yet</span><span></span></li>') + '</ul>';
   }
+  /* A phone card: where this guest stands in the current game after a round, with every player's
+     tickets from the game (pts), what they gained this round (gain) and their place tonight. */
+  function gameStandingsCard(o) {
+    o = o || {};
+    var it = curItem(), title = (it && it.title) || 'this game', pts = o.pts || (RUN && SC.games && SC.games[RUN.run]) || {};
+    var st = standingsList(pts), me = null, rank = 0, prev = null, overall = standingsList(null), meN = null, rN = 0, pN = null;
+    st.forEach(function (p, i) { if (p.pts !== prev) { rank = i + 1; prev = p.pts; } p.rank = rank; if (p.id === myId) me = p; });
+    overall.forEach(function (p, i) { if (p.pts !== pN) { rN = i + 1; pN = p.pts; } if (p.id === myId) meN = { rank: rN, pts: p.pts }; });
+    var gain = o.gain || {}, h = '<div class="card"><div class="h3" style="margin-top:0">' + esc(o.label || 'Standings') + '</div>';
+    if (me) h += '<div class="res"><span class="rank">#' + me.rank + '</span><span>of ' + st.length + ' in ' + esc(title) + ' · ' + me.pts + ' ' + CURRENCY + '</span></div>' +
+      (meN ? '<p class="hint" style="margin:4px 0 10px">Tonight overall: #' + meN.rank + ' of ' + overall.length + ' with ' + meN.pts + ' ' + CURRENCY + '.</p>' : '');
+    h += '<ul class="lb">' + st.map(function (p) {
+      return '<li' + (p.id === myId ? ' class="me"' : '') + '><span class="n">' + p.rank + '</span><span class="nm">' + who(p, gain[p.id] != null ? '<span class="sub">+' + gain[p.id] + ' this round</span>' : '') + '</span><span class="v">' + p.pts + '</span></li>';
+    }).join('') + '</ul></div>';
+    return h;
+  }
+
+  /* ---------- the ranked board on the TV (core/board.js) ----------
+     Round standings inside a game, the overall standings between games (animated in), and the end of the night. */
+  var BOARD = window.HOBBoard || null;
+  function boardFace(r) { var p = personOf(r.id); var ph = PH[r.id]; return window.HOBPortrait ? HOBPortrait.html(p, '', ph && ph.url) : ''; }
+  function tvBoardHTML(rows, opts) { return '<div class="tv-board">' + BOARD.html(rows, Object.assign({ face: boardFace, currency: CURRENCY, empty: 'No players yet' }, opts || {})) + '</div>'; }
+  // One game's standings: pts = { id: tickets from this game } (defaults to what the game reported),
+  // gain = { id: tickets this round } shown as +N, detail = { id: 'text under the name' }.
+  function tvGameBoard(o) {
+    o = o || {};
+    var pts = o.pts || (RUN && SC.games && SC.games[RUN.run]) || {};
+    return tvBoardHTML(BOARD.gameRows(PL, pts, o.detail), { delta: o.gain || {} });
+  }
+  /* Beats on the TV: true once ms have passed since the TV first asked about key. The game's
+     redraw runs when the time is up, and again when scores change. Used to show a round's
+     reveal first, then the standings. */
+  var BEATS = {};
+  HOB.roundBeat = 9000; // ms a round's reveal stays up before its standings (tests shorten it)
+  function tvAfter(key, ms, redraw) {
+    if (ms == null) ms = HOB.roundBeat;
+    if (RUN && redraw) RUN.tvRedraw = redraw;
+    if (!BEATS[key]) { BEATS[key] = _dn(); if (redraw) setTimeout(redraw, ms + 30); }
+    return _dn() - BEATS[key] >= ms;
+  }
+  // The overall board animating in: rows start hidden and appear from last place up.
+  function tvOverallHTML(key) {
+    var rows = BOARD.standings(PL, SC, {}), n = rows.length;
+    if (!BEATS[key]) BEATS[key] = _dn();
+    var hid, fresh = true;
+    if (NS.mode === 'end' && (RV.on || RV.all)) hid = BOARD.hiddenCount(n, RV);
+    else {
+      var ms = _dn() - BEATS[key], shown = BOARD.autoShown(n, ms);
+      hid = n - shown;
+      if (shown < n) setTimeout(sched, 120);
+      fresh = ms < BOARD.autoDuration(n) + 900;
+    }
+    // the row that just appeared slides in; once everyone is shown nothing animates on later redraws
+    var just = fresh && hid < n && rows[hid] ? rows[hid].id : null;
+    var delta = {};
+    if (NS.mode !== 'end') { var g = (SC.games && SC.games[NS.run]) || {}; for (var id in g) if (g[id]) delta[id] = g[id]; }
+    return tvBoardHTML(rows, { hidden: hid, just: just, delta: delta });
+  }
 
   /* ---------- players ---------- */
   function joinPlayer(name) { return db.doc('players/' + myId).set({ name: name, joinedAt: now() }); }
@@ -213,6 +271,10 @@
       onPlayers: function (cb) { RUN && RUN.playerCbs.push(cb); },
       totals: totals,
       face: face,
+      gameScores: function () { return (SC.games && SC.games[run]) || {}; },
+      tvStandings: tvGameBoard,
+      tvAfter: tvAfter,
+      standingsCard: gameStandingsCard,
       onTotals: function (cb) { RUN && RUN.totalsCbs.push(cb); },
       setScores: function (map) { if (isHost) setGameScores(run, title, map); },
       finish: function () { if (isHost) endGame(); },
@@ -294,7 +356,11 @@
       btns = '<button class="btn" data-act="start-night"' + (enabled ? '' : ' disabled') + '>Start the night</button>';
     } else if (NS.mode === 'end') {
       status = 'Night complete';
-      btns = '<button class="btn ghost" data-act="back-lobby">Back to lobby, keep players</button>';
+      var nP = PL.length, sh = Math.min(RV.shown || 0, nP);
+      btns = '<div style="flex-basis:100%"><div class="h3" style="margin-top:0">Final reveal on the TV</div><p class="hint" style="margin:0 0 8px">' +
+        (RV.on ? 'Revealed ' + sh + ' of ' + nP + '. ' + (sh >= nP ? 'Everyone is shown.' : 'Next up: place ' + (nP - sh) + ' from the top.') : 'The TV shows the final standings. Hide them all, then reveal one place at a time from last to first.') + '</p></div>' +
+        '<button class="btn" data-act="rv-start">Hide all</button><button class="btn" data-act="rv-next"' + (!RV.on || sh >= nP ? ' disabled' : '') + '>Reveal next</button><button class="btn ghost" data-act="rv-end">Show all</button>' +
+        '<button class="btn ghost" data-act="back-lobby">Back to lobby, keep players</button>';
     } else {
       var nk = nextKey(NS.key), nt = nk ? itemByKey(nk).title : null;
       var nextLabel = nk ? 'Next: ' + esc(nt) : 'End the night';
@@ -371,10 +437,10 @@
   function qrDataUrl(size) { var qr = qrcode(0, 'M'); qr.addData(joinUrl()); qr.make(); return qr.createDataURL(size, 2); }
   function renderInvite() {
     var img = ''; try { img = qrDataUrl(6); } catch (e) { }
-    $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show QR on screen</button><a class="btn sm ghost" href="' + esc(tvUrl()) + '" target="_blank" rel="noopener">Open TV screen</a></div></div></div><p class="hint">Open the TV screen link on the computer connected to the TV. It follows the night on its own and has no controls. Host from a second device by opening the join link with &amp;host=1 added.</p></div>' +
+    $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show QR on screen</button><a class="btn sm ghost" href="' + esc(tvUrl()) + '" target="_blank" rel="noopener">Open TV screen</a></div></div></div><p class="hint">Open the TV screen link on the computer connected to the TV once. It follows the whole night on its own: the lobby, each game, standings after every round, the overall leaderboard after every game, and the final reveal (run it from the Run tab when the night ends). Host from a second device by opening the join link with &amp;host=1 added.</p></div>' +
       '<div class="card"><h2>Guest list and photo booth</h2><p>Load the guest list with a default photo each, then take everyone\'s photo as they arrive. Guests on the list tap their name to join.</p><div class="row"><a class="btn sm" href="booth.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the photo booth</a></div></div>' +
       '<div class="card"><h2>Narrator</h2><p>Every game opens with a narrated intro on the TV. Read and hear each line with tonight\'s settings, pick the voice, and check which lines have recordings.</p><div class="row"><a class="btn sm" href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the narrator</a></div></div>' +
-      '<div class="card"><h2>Leaderboard</h2><p>Everyone\'s ' + CURRENCY + ' across the night, live. Open it on the TV, and on your phone with host controls to run the final reveal.</p><div class="row"><a class="btn sm" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open on TV</a><a class="btn sm ghost" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '&amp;host=1" target="_blank" rel="noopener">Open with host controls</a></div></div>';
+      '<div class="card"><h2>Live leaderboard (optional)</h2><p>The TV screen already shows the standings. This page shows only the live leaderboard, for a second screen.</p><div class="row"><a class="btn sm ghost" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open leaderboard only</a></div></div>';
   }
   function copyLink() {
     var url = joinUrl();
@@ -388,6 +454,10 @@
     var a = b.dataset.act, key = b.dataset.key;
     if (a === 'start-night') startNight();
     else if (a === 'next') next();
+    else if (a === 'rv-start' || a === 'rv-next' || a === 'rv-end') {
+      var rv = a === 'rv-start' ? { on: true, shown: 0 } : a === 'rv-next' ? { on: true, shown: Math.min(PL.length, (RV.shown || 0) + 1) } : { on: false, shown: 0, all: true };
+      RV = rv; enq(function () { return db.doc('night/reveal').set(rv); }); sched();
+    }
     else if (a === 'end-game') endGame();
     else if (a === 'intro-start') introStart();
     else if (a === 'intro-replay') introPlay(0);
@@ -449,14 +519,14 @@
     if (inGame) return;
     if (!gotState) h = tvHead('', 'Connecting…');
     else if (NS.mode === 'end') {
-      h = tvHead('', 'Final standings') + '<div class="tv-final"><p class="tv-note">' + CURRENCY + ' earned across the night.</p>' + tvStandingsHTML(null, 10) + '</div>';
+      h = tvHead('The night is over · ' + CURRENCY + ' earned across the night', 'Final standings') + tvOverallHTML('end');
     } else if (it && it.type === 'game' && NS.phase === 'intro' && NAR) {
       h = tvIntroHTML(it);
     } else if (it && it.type === 'story') {
       h = tvHead('Interlude', esc(it.title)) + '<div class="tv-story pre">' + esc(it.text || '') + '</div>';
     } else if (it && it.type === 'game') {
-      var map = (SC.games && SC.games[NS.run]) || {};
-      h = tvHead('Game complete', esc(it.title)) + '<div class="tv-two"><div><div class="tv-sub">This game</div>' + tvStandingsHTML(map, 8) + '</div><div><div class="tv-sub">Overall · ' + CURRENCY + '</div>' + tvStandingsHTML(null, 8) + '</div></div>';
+      var gn = gameNumber(it);
+      h = tvHead((gn ? 'After ' + gn.replace('Game', 'game') + ' · ' : '') + esc(it.title) + ' complete', 'Overall standings') + tvOverallHTML('between:' + NS.run);
     } else {
       var img = ''; try { img = qrDataUrl(10); } catch (e) { }
       h = tvHead('', 'Scan to join') + '<div class="tv-lobby"><div class="tv-qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '<div class="tv-code">' + esc(ROOM) + '</div><div class="tv-url">' + esc(joinUrl().replace(/^https?:\/\//, '')) + '</div></div>' +
@@ -556,6 +626,7 @@
     var err = function (e) { flash('Lost connection to the game (' + ((e && e.code) || 'error') + ').'); };
     var slow = setTimeout(function () { if (!gotState) flash('Still trying to reach the game…'); }, 10000);
     db.doc('night/state').onSnapshot(function (s) { gotState = true; clearTimeout(slow); NS = s.exists ? s.data() : { mode: 'lobby' }; syncRun(); tvIntroSync(); sched(); }, err);
+    db.doc('night/reveal').onSnapshot(function (s) { RV = s.exists && s.data() ? s.data() : { on: false, shown: 0 }; sched(); }, err);
     db.doc('night/plan').onSnapshot(function (s) {
       PLAN = s.exists ? s.data() : null;
       if (RUN) {
@@ -567,6 +638,7 @@
     db.doc('night/scores').onSnapshot(function (s) {
       SC = Object.assign({ games: {}, runs: {}, adj: {} }, s.exists ? s.data() : {});
       if (RUN) RUN.totalsCbs.forEach(function (cb) { try { cb(totals()); } catch (e) { console.error(e); } });
+      if (RUN && RUN.tvRedraw) try { RUN.tvRedraw(); } catch (e) { console.error(e); }
       sched();
     }, err);
     db.collection('photos').onSnapshot(function (s) {

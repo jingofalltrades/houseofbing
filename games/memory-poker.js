@@ -307,20 +307,14 @@
         return '<div class="tv-head"><div><div class="tv-kicker">Memory Poker' + (S.round ? ' · Round ' + S.round + ' of ' + c.rounds : '') + '</div><div class="tv-title">' + title + '</div></div>' +
           (timed ? '<div class="tv-clock"><span class="big" data-timer></span></div>' : '') + '</div>' + (timed ? '<div class="tbar tv-bar"><i></i></div>' : '');
       }
-      function tvStandings(limit) {
-        var tot = ctx.totals(), mine = {};
-        if (RES && RES.round === S.round) RES.rows.forEach(function (r) { mine[r.id] = r; });
-        var st = ctx.players().map(function (p) { return { id: p.id, name: p.name, pts: tot[p.id] || 0 }; })
-          .sort(function (a, b) { return b.pts - a.pts || String(a.name).localeCompare(String(b.name)); });
-        var rank = 0, prev = null;
-        var li = st.slice(0, limit).map(function (p, i) {
-          if (p.pts !== prev) { rank = i + 1; prev = p.pts; }
-          var r = mine[p.id];
-          return '<li class="' + (rank <= 3 ? 'podium p' + rank : '') + '"><span class="n">' + rank + '</span><span class="nm">' + nameCell(p, r ? '<span class="sub">' + esc(r.hand) + (r.perfect ? ' ★' : '') + '</span>' : '') + '</span>' +
-            (r ? '<span class="gain">+' + r.pts + '</span>' : '<span></span>') + '<span class="v">' + p.pts + '</span></li>';
+      /* This round's best hands, with the tickets each earned. The full standings follow on their own screen. */
+      function tvRound(limit) {
+        var rows = (RES && RES.round === S.round ? RES.rows : []).slice().sort(function (a, b) { return b.pts - a.pts || (a.rank || 99) - (b.rank || 99); });
+        var li = rows.slice(0, limit).map(function (r) {
+          return '<li class="' + (r.rank === 1 ? 'p1' : '') + '"><span class="n">' + (r.rank || '–') + '</span><span class="nm">' + nameCell(r, '<span class="sub">' + esc(r.hand) + (r.perfect ? ' ★' : '') + '</span>') + '</span><span></span><span class="gain">+' + r.pts + '</span></li>';
         }).join('');
-        if (st.length > limit) li += '<li class="more"><span></span><span class="nm">+ ' + (st.length - limit) + ' more</span><span></span><span></span></li>';
-        return '<ul class="tv-lb">' + li + '</ul>';
+        if (rows.length > limit) li += '<li class="more"><span></span><span class="nm">+ ' + (rows.length - limit) + ' more</span><span></span><span></span></li>';
+        return '<ul class="tv-lb tv-round">' + li + '</ul>';
       }
       function renderTV() {
         var el = ctx.tvEl; if (!el) return;
@@ -341,7 +335,13 @@
               '<div class="tv-sub">Shared cards</div><div class="tv-felt"><div class="tv-comm">' + RES.community.map(function (cd) { return faceHTML(cd); }).join('') + '</div></div>' +
               '<div class="tv-sub">The grid</div><div class="tv-felt"><div class="tv-cards">' + RES.cards.map(function (cd, i) { return faceHTML(cd, LET[i], bestL.indexOf(LET[i]) >= 0 ? 'best' : 'dim'); }).join('') + '</div></div>' +
               '<p class="tv-note">Best available: <b>' + esc(RES.best.hand) + '</b> with ' + esc(bestL.join(' + ')) + ' (blue ring).</p></div>' +
-              '<div><div class="tv-sub">Standings · ' + esc(cur) + '</div>' + tvStandings(8) + '</div></div>';
+              '<div><div class="tv-sub">This round</div>' + tvRound(8) + '</div></div>';
+            // after the reveal has had its moment, the whole table's Memory Poker standings
+            if (ctx.tvStandings && ctx.tvAfter('mp:' + ctx.run + ':' + RES.round, null, render)) {
+              var gain = {}, det = {};
+              RES.rows.forEach(function (r) { gain[r.id] = r.pts; det[r.id] = r.hand + (r.perfect ? ' ★' : ''); });
+              h = tvHead('Standings after round ' + RES.round, false) + ctx.tvStandings({ pts: gameTotals(), gain: gain, detail: det });
+            }
           }
         } else {
           h = tvHead('Memory Poker', false) + '<p class="tv-lede">Memorize the grid. Then the cards flip and get letters. Pick the two that make the best poker hand with the shared cards.</p><p class="tv-note">Round ' + ((S.round || 0) + 1) + ' of ' + c.rounds + ' is about to start.</p>';

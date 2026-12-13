@@ -197,7 +197,8 @@
         else if (ph === 'vote') h = '<div class="card">' + K.timerHTML('Which one is true?') + '<div class="big-q">' + esc(S.q || '') + '</div>' + (OPTS ? optionsHTML(OPTS, 'vote') : '') + '</div>';
         else if (ph === 'reveal') {
           if (!RES || RES.round !== S.round) h = '<div class="card"><h2>Counting votes</h2></div>';
-          else h = '<div class="card"><div class="res"><span class="pts">+' + (RES.pts[myId] || 0) + ' ' + esc(cur) + '</span><span>' + (RES.votes[myId] === RES.realId ? 'You found the truth.' : 'Not this time.') + '</span></div><div class="big-q">' + esc(RES.q || '') + '</div>' + optionsHTML(RES.options, 'reveal') + '</div>';
+          else h = '<div class="card"><div class="res"><span class="pts">+' + (RES.pts[myId] || 0) + ' ' + esc(cur) + '</span><span>' + (RES.votes[myId] === RES.realId ? 'You found the truth.' : 'Not this time.') + '</span></div><div class="big-q">' + esc(RES.q || '') + '</div>' + optionsHTML(RES.options, 'reveal') + '</div>' +
+            (ctx.standingsCard ? ctx.standingsCard({ label: 'Standings after question ' + RES.round, gain: RES.pts }) : '');
         }
         el.innerHTML = h;
       }
@@ -221,6 +222,7 @@
             var real = o.id === RES.realId, voters = Object.keys(RES.votes || {}).filter(function (v) { return RES.votes[v] === o.id; }).map(nameOf);
             return '<div class="tv-opt' + (real ? ' real' : '') + '">' + esc(o.text) + (RES.laugh === o.id ? ' 😂' : '') + '<small>' + (real ? 'The real answer' : 'by ' + esc((o.authors || []).map(nameOf).join(', '))) + ' · ' + (voters.length ? esc(voters.join(', ')) : 'nobody') + '</small></div>';
           }).join('') + '</div>';
+          h = K.tvRoundStandings(ctx, 'bluff:' + ctx.run + ':' + RES.round, kick, RES.pts, L.render) || h;
         } else h = K.tvHead(kick, 'Birthday Bluff', false) + '<p class="tv-lede">A question about the birthday pair goes up. Write a fake answer that sounds real, then pick the answer you think is true. Tickets for finding the truth, and for every guest your fake fools.</p>';
         el.innerHTML = h;
       }

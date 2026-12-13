@@ -212,6 +212,7 @@
             var spy = RES.spies.indexOf(myId) >= 0, got = RES.pts[myId] || 0;
             h = '<div class="card"><div class="h3" style="margin-top:0">Round ' + RES.round + '</div><h2>The word was ' + esc(RES.word) + '</h2><p>Spies: ' + esc(RES.spies.map(nameOf).join(', ')) + '</p>' +
               '<div class="res"><span class="pts">+' + got + ' ' + esc(cur) + '</span><span>' + (spy ? (RES.escaped.indexOf(myId) >= 0 ? 'You escaped.' : 'You were caught.') : (RES.votes[myId] && RES.spies.indexOf(RES.votes[myId]) >= 0 ? 'You spotted a spy.' : 'You missed.')) + '</span></div></div>' +
+              (ctx.standingsCard ? ctx.standingsCard({ label: 'Standings after round ' + RES.round, gain: RES.pts }) : '') +
               '<div class="card"><h2>Votes</h2>' + gridHTML({ tally: RES.tally, spies: RES.spies }) + '</div>';
           }
         }
@@ -239,6 +240,7 @@
           h = K.tvHead(kick, 'The word was <span class="tv-word">' + esc(RES.word) + '</span>', false) +
             '<p class="tv-note">Spies: <b>' + esc(RES.spies.map(nameOf).join(', ')) + '</b>. ' + (RES.escaped.length ? esc(RES.escaped.map(nameOf).join(', ')) + ' escaped. The House gains ' + RES.escaped.length * 10 + ' tickets.' : 'Every spy was caught.') + '</p>' +
             K.tvGrid(esc, items({ img: true, tally: RES.tally, spies: RES.spies }));
+          h = K.tvRoundStandings(ctx, 'spy:' + ctx.run + ':' + RES.round, kick, RES.pts, L.render) || h;
         } else h = K.tvHead(kick, 'House Spy', false) + '<p class="tv-lede">Everyone gets a secret word to draw, except the House Spies, who only know the category. When the drawings go up, talk it over and vote out the spies.</p>';
         el.innerHTML = h;
       }

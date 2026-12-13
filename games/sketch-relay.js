@@ -217,7 +217,8 @@
         else if (ph === 'playback' && PLAN) {
           var all = books(), bk = all[S.book];
           h = '<div class="card"><div class="h3" style="margin-top:0">Book ' + (S.book + 1) + ' of ' + all.length + '</div><p>Tap ♥ on your favorite step. One favorite per chain.</p>' + (bk ? bookHTML(bk.owner, bk.chain, true) : '') + '</div>';
-        } else if (ph === 'scored') h = '<div class="card"><h2>Round scored</h2><div class="res"><span class="pts">+' + ((RES && RES.pts && RES.pts[myId]) || 0) + ' ' + esc(cur) + '</span></div></div>';
+        } else if (ph === 'scored') h = '<div class="card"><h2>Round scored</h2><div class="res"><span class="pts">+' + ((RES && RES.pts && RES.pts[myId]) || 0) + ' ' + esc(cur) + '</span></div></div>' +
+          (ctx.standingsCard && RES ? ctx.standingsCard({ label: 'Standings after round ' + S.round, gain: RES.pts || {} }) : '');
         else h = '<div class="card"><h2>Hang on</h2></div>';
         el.innerHTML = h;
       }
@@ -248,8 +249,8 @@
               '<div class="tv-book" style="--steps:' + (n + 1) + '">' + cells + '</div><p class="tv-note">Tap ♥ on your phone for your favorite moment in each chain.</p>';
           }
         } else if (ph === 'scored' && RES && RES.round === S.round) {
-          var rows = players().map(function (p) { return { n: p.name, v: RES.pts[p.id] || 0 }; }).sort(function (a, b) { return b.v - a.v; }).slice(0, 10);
-          h = K.tvHead(kick, 'Round tickets', false) + '<ul class="tv-lb">' + rows.map(function (r, i) { return '<li><span class="n">' + (i + 1) + '</span><span class="nm">' + esc(r.n) + '</span><span></span><span class="v">+' + r.v + '</span></li>'; }).join('') + '</ul>';
+          h = ctx.tvStandings ? K.tvHead(kick, 'Standings after this round', false) + ctx.tvStandings({ gain: RES.pts }) :
+            K.tvHead(kick, 'Round tickets', false) + '<ul class="tv-lb">' + players().map(function (p) { return { n: p.name, v: RES.pts[p.id] || 0 }; }).sort(function (a, b) { return b.v - a.v; }).map(function (r, i) { return '<li><span class="n">' + (i + 1) + '</span><span class="nm">' + esc(r.n) + '</span><span></span><span class="v">+' + r.v + '</span></li>'; }).join('') + '</ul>';
         } else h = K.tvHead(kick, 'Sketch Relay', false) + '<p class="tv-lede">Draw your prompt. It passes down your chain: the next person guesses it, the next draws that guess, and so on. Then we watch every book fall apart up here.</p>';
         el.innerHTML = h;
       }

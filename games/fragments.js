@@ -286,7 +286,7 @@
         var ts = teams();
         return ts.map(function (t, i) {
           if (ti != null && ti !== i) return '';
-          return '<div class="frag-team" style="--tc:' + t.color + '"><b>Team ' + esc(t.name) + '</b><span>' + t.members.map(function (id) { return esc(nameOf(id)); }).join(', ') + '</span></div>';
+          return '<div class="frag-team" style="--tc:' + t.color + '"><b>Team ' + esc(t.name) + '</b>' + (ctx.face ? '<div class="frag-faces">' + t.members.map(function (id) { return ctx.face(id); }).join('') + '</div>' : '') + '<span>' + t.members.map(function (id) { return esc(nameOf(id)); }).join(', ') + '</span></div>';
         }).join('');
       }
       function scoreRow() {
@@ -342,7 +342,8 @@
           h = '<div class="card"><div class="res"><span class="pts" style="color:' + (ok ? 'var(--good)' : 'var(--bad)') + '">' + (ti < 0 ? '' : ok ? 'Your team got it' : 'Your team missed') + '</span></div><div class="big-q">' + esc(q.q) + '</div><p>Answer: <b>' + esc(r ? q.options[r.answer] : '') + '</b></p>' + scoreRow() + '</div>';
         } else if (ph === 'final') {
           var F = FINAL || { pts: {}, place: {} };
-          h = '<div class="card"><h2>' + (ti >= 0 ? 'Team ' + esc(t.name) + ' placed ' + (F.place[ti] || '–') : 'Final results') + '</h2><div class="res"><span class="pts">+' + (F.pts[myId] || 0) + ' ' + esc(cur) + '</span></div>' + scoreRow() + '</div>';
+          h = '<div class="card"><h2>' + (ti >= 0 ? 'Team ' + esc(t.name) + ' placed ' + (F.place[ti] || '–') : 'Final results') + '</h2><div class="res"><span class="pts">+' + (F.pts[myId] || 0) + ' ' + esc(cur) + '</span></div>' + scoreRow() + '</div>' +
+            (ctx.standingsCard && FINAL ? ctx.standingsCard({ label: 'Fragments standings', pts: F.pts }) : '');
         } else h = '<div class="card"><h2>Hang on</h2></div>';
         el.innerHTML = h;
       }
@@ -362,8 +363,14 @@
         } else if (ph === 'final') {
           var F = FINAL || { place: {} }, c = correctByTeam();
           h = K.tvHead('Fragments', 'Final results', false) + '<ul class="tv-lb">' + teams().map(function (t, i) { return { t: t, i: i }; }).sort(function (a, b) { return (c[b.i] || 0) - (c[a.i] || 0); }).map(function (x) {
-            return '<li style="border-left:1vh solid ' + x.t.color + '"><span class="n">' + (F.place[x.i] || '') + '</span><span class="nm">Team ' + esc(x.t.name) + '<span class="sub">' + esc(x.t.members.map(nameOf).join(', ')) + '</span></span><span></span><span class="v">' + (c[x.i] || 0) + '</span></li>';
+            return '<li style="border-left:1vh solid ' + x.t.color + '"><span class="n">' + (F.place[x.i] || '') + '</span><span class="nm"><span class="nm-t">Team ' + esc(x.t.name) + '<span class="sub">' + esc(x.t.members.map(nameOf).join(', ')) + '</span></span>' +
+              (ctx.face ? '<span class="frag-faces">' + x.t.members.map(function (id) { return ctx.face(id); }).join('') + '</span>' : '') + '</span><span></span><span class="v">' + (c[x.i] || 0) + '</span></li>';
           }).join('') + '</ul>';
+          // then every guest's tickets from the game, by team
+          if (FINAL && FINAL.pts) {
+            var det = {}; teams().forEach(function (t, ti) { t.members.forEach(function (id) { det[id] = ['Team ' + t.name, '', (c[ti] || 0) + ' right'].filter(Boolean); }); });
+            h = K.tvRoundStandings(ctx, 'frag:' + ctx.run + ':final', 'Fragments', FINAL.pts, L.render, det).replace('Standings after this round', 'Fragments standings') || h;
+          }
         } else h = K.tvHead('Fragments', 'Fragments', false) + '<p class="tv-lede">A busy party scene goes up on this screen. Study it with your team. Then it disappears, and each team\'s captain answers questions about it from memory. Halfway through, you get a second look at a few fragments.</p>';
         el.innerHTML = h;
       }

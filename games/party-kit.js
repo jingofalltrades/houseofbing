@@ -82,6 +82,9 @@
   kit.loop = function (ctx, getS, draw, onExpire, drawTV) {
     var raf = 0, dead = false, lastZero = false, fired = null;
     function render() { if (dead || raf) return; raf = requestAnimationFrame(function () { raf = 0; if (dead) return; if (ctx.tvEl) { if (drawTV) drawTV(); } else draw(); kit.tick(ctx, getS()); }); }
+    // standings read the night's scores, so redraw when they change
+    // (phones only on result screens, so a redraw never interrupts typing or drawing)
+    if (ctx.onTotals) ctx.onTotals(function () { if (ctx.tvEl || /^(reveal|scored|final)$/.test(getS().phase)) render(); });
     ctx.interval(function () {
       var S = getS(); kit.tick(ctx, S);
       var z = !!(S.endsAt && kit.timeLeft(S, ctx.now) === 0);
@@ -103,6 +106,14 @@
     return '<div class="tv-dgrid" style="--cols:' + cols + ';--rows:' + rows + '">' + items.map(function (it) {
       return '<figure class="' + (it.cls || '') + '">' + (it.img ? '<img src="' + esc(it.img) + '" alt="">' : '<div class="blank">…</div>') + '<figcaption><span>' + esc(it.name) + '</span>' + (it.extra || '') + '</figcaption></figure>';
     }).join('') + '</div>';
+  };
+
+  /* After a round's reveal has been up for a beat, the TV swaps it for this game's standings:
+     every player's portrait, place and tickets from the game, with +N for the round.
+     Returns the standings HTML once the beat has passed, else ''. key names the round. */
+  kit.tvRoundStandings = function (ctx, key, title, gain, redraw, detail) {
+    if (!ctx.tvStandings || !ctx.tvAfter(key, null, redraw)) return '';
+    return kit.tvHead(title, 'Standings after this round', false) + ctx.tvStandings({ gain: gain || {}, detail: detail });
   };
 
   window.HOB.kit = kit;

@@ -1,0 +1,128 @@
+// Browser run of the one TV screen through a whole night: every game shows the game's standings
+// after a round (portraits, place, tickets from the game, +N for the round), the overall board
+// animates in after each game, and the end of the night runs the final reveal from the host's Run tab.
+// The TV is opened once and never reloaded. Needs Playwright. Run: node tests/e2e-tv-standings.js
+const { chromium } = require('playwright');
+const fs = require('fs'), path = require('path'), os = require('os');
+const ROOT = path.join(__dirname, '..'), OUT = process.env.OUT || os.tmpdir();
+const fake = fs.readFileSync(path.join(__dirname, 'fake-firebase.js'), 'utf8');
+const qr = `window.qrcode=function(){return{addData(){},make(){},createDataURL(){return 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}}}`;
+const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
+const BOTS = 12, N = BOTS + 1; // bots plus one guest on a phone
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } });
+  await ctx.route('**/*', async r => {
+    const u = r.request().url();
+    if (u.includes('firebase-app-compat')) return r.fulfill({ body: fake, contentType: 'text/javascript' });
+    if (u.includes('firebase-database-compat')) return r.fulfill({ body: '', contentType: 'text/javascript' });
+    if (u.includes('qrcode')) return r.fulfill({ body: qr, contentType: 'text/javascript' });
+    const m = u.match(/^http:\/\/app\.test\/([^?]*)/);
+    if (m) {
+      const p = path.join(ROOT, m[1] || 'index.html');
+      if (fs.existsSync(p)) return r.fulfill({ body: fs.readFileSync(p), contentType: p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : 'text/html' });
+      return r.fulfill({ status: 404, body: '' });
+    }
+    return r.abort();
+  });
+  const errs = [];
+  const watch = (pg, n) => { pg.on('pageerror', e => errs.push(n + ': ' + e.message)); pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(n + ' console: ' + m.text()); }); };
+  const host = await ctx.newPage(); watch(host, 'host');
+  await host.goto('http://app.test/index.html?room=TEST&host=1');
+  await host.click('[data-sub=players]');
+  await host.fill('#botn', String(BOTS)); await host.click('[data-act=addbots]');
+  await host.waitForTimeout(500);
+  // one guest gets a photo; everyone else keeps a drawn portrait
+  const pic = await host.evaluate(() => { const c = document.createElement('canvas'); c.width = 30; c.height = 40; const g = c.getContext('2d'); g.fillStyle = '#c33'; g.fillRect(0, 0, 30, 40); return c.toDataURL('image/jpeg'); });
+  const firstBot = await host.evaluate(() => Object.keys(window.__fakeTree().rooms.TEST.players)[0]);
+  await host.evaluate(([id, url]) => firebase.database().ref('rooms/TEST/photos/' + id).set({ url, kind: 'default', at: 1 }), [firstBot, pic]);
+
+  const ph = await ctx.newPage(); watch(ph, 'phone'); await ph.setViewportSize({ width: 390, height: 844 });
+  await ph.goto('http://app.test/index.html?room=TEST');
+  // the host's tab shares localStorage with this page, so pick the play tab and join as a new guest
+  await ph.evaluate(() => { localStorage.removeItem('mp-host-TEST'); localStorage.setItem('mp-id', 'pat'); });
+  await ph.goto('http://app.test/index.html?room=TEST');
+  await ph.waitForSelector('#nm'); await ph.fill('#nm', 'Pat'); await ph.click('#joinbtn');
+  await ph.waitForSelector('.me-who');
+  await host.evaluate(() => localStorage.setItem('mp-host-TEST', '1'));
+
+  const tv = await ctx.newPage(); watch(tv, 'tv'); await tv.setViewportSize({ width: 1600, height: 900 });
+  await tv.goto('http://app.test/index.html?room=TEST&tv=1');
+  await tv.waitForSelector('.tv-guest');
+  await tv.evaluate(() => { window.HOB.roundBeat = 1200; });
+  const boardRows = () => tv.$$eval('#tv .tv-board .board li', els => els.length);
+  const hiddenRows = () => tv.$$eval('#tv .tv-board .board li.hidden', els => els.length);
+  const portraits = () => tv.$$eval('#tv .tv-board .board li .frame .portrait', els => ({ all: els.length, photos: els.filter(e => e.querySelector('img')).length }));
+
+  await host.click('[data-sub=run]');
+  await host.click('[data-act=start-night]');
+  // Fragments: 3 questions keep the run short (its standings come after the last question)
+  await host.evaluate(() => { const r = firebase.database().ref('rooms/TEST/night/plan'); return r.once('value').then(s => { const p = s.val(); p.items.forEach(i => { if (i.game === 'fragments') i.settings = Object.assign(i.settings || {}, { questions: 3 }); }); return r.set(p); }); });
+  // host buttons inside a game, tried in this order until the TV shows the round's standings
+  const ORDER = ['reveal', 'score', 'nextbook', 'step-next', 'vote', 'discuss', 'end', 'skip', 'skipfrag', 'next', 'q0', 'memorize', 'start'];
+  const titles = [];
+  for (let g = 0; g < 5; g++) {
+    await host.waitForSelector('[data-act=intro-start]'); await host.click('[data-act=intro-start]');
+    await host.waitForSelector('#game-host [data-act]');
+    const title = (await host.textContent('#h-night .lab')).replace(/ · .*/, ''); titles.push(title);
+    let seen = false;
+    for (let i = 0; i < 200 && !seen; i++) {
+      if (await tv.$('#tv-game .tv-board')) { seen = true; break; }
+      let clicked = false;
+      for (const a of ORDER) {
+        const sel = '#game-host [data-act=' + a + ']:not([disabled])', el = await host.$(sel);
+        // the host panel redraws on its own, so click by selector, not by the handle found above
+        if (el && await el.isVisible().catch(() => false)) { await host.click(sel, { timeout: 3000 }).catch(() => { }); clicked = true; break; }
+      }
+      await host.waitForTimeout(clicked ? 1700 : 400);
+      if (!clicked) await tv.waitForTimeout(400);
+    }
+    if (!seen) { fail(title + ': no standings on the TV after a round'); await tv.screenshot({ path: path.join(OUT, 'tvs-stuck-' + g + '.png') }); }
+    else {
+      await tv.waitForTimeout(300);
+      const n = await boardRows(), pt = await portraits();
+      if (n !== N) fail(title + ': round standings rows ' + n);
+      if (pt.all !== N || pt.photos !== 1) fail(title + ': round standings portraits ' + JSON.stringify(pt));
+      const kick = await tv.textContent('#tv-game .tv-kicker');
+      console.log(title, 'round standings ok ·', kick.trim());
+      // the guest's phone shows where they stand in the game, with every player's tickets from it
+      await ph.waitForTimeout(400);
+      const card = await ph.$$eval('#game-player .card', cs => cs.map(c => c.textContent).filter(t => /Standings after|Fragments standings/.test(t)));
+      const rowsOnPhone = await ph.$$eval('#game-player .lb li', e => e.length);
+      if (!card.length || rowsOnPhone < N) fail(title + ': phone standings ' + card.length + ' card, ' + rowsOnPhone + ' rows');
+      else if (!/#\d+of \d+ in /.test(card[0].replace(/\s+/g, ''))) { if (!/of \d+ in /.test(card[0])) fail(title + ': phone card has no place: ' + card[0].slice(0, 80)); }
+      if (g === 1) await ph.screenshot({ path: path.join(OUT, 'tvs-phone-round.png'), fullPage: true });
+      await tv.screenshot({ path: path.join(OUT, 'tvs-round-' + g + '.png') });
+    }
+    // end the game: the overall board animates in (rows start hidden, then all show)
+    const fin = await host.$('#game-host [data-act=finish]');
+    if (fin && await fin.isVisible()) await fin.click(); else await host.click('[data-act=end-game]');
+    await tv.waitForSelector('#tv-shell .tv-board');
+    await tv.waitForTimeout(250);
+    const h0 = await hiddenRows();
+    if (!h0) fail(title + ': overall board did not start hidden');
+    await tv.waitForTimeout(2200); await tv.screenshot({ path: path.join(OUT, 'tvs-between-mid-' + g + '.png') });
+    await tv.waitForTimeout(5000);
+    const h1 = await hiddenRows(), n1 = await boardRows(), deltas = await tv.$$eval('#tv-shell .board .delta', e => e.length);
+    if (h1 || n1 !== N) fail(title + ': overall board after animation hidden ' + h1 + ' rows ' + n1);
+    console.log(title, 'overall board ok · started with', h0, 'hidden · +N badges', deltas);
+    await tv.screenshot({ path: path.join(OUT, 'tvs-between-' + g + '.png') });
+    await host.click('#h-night [data-act=next]');
+  }
+  // end of the night: final reveal driven from the host's Run tab
+  await tv.waitForTimeout(600);
+  if (!/Final standings/.test(await tv.textContent('#tv-shell .tv-title'))) fail('tv end title');
+  await host.waitForSelector('[data-act=rv-start]');
+  await host.click('[data-act=rv-start]'); await tv.waitForTimeout(400);
+  if ((await hiddenRows()) !== N) fail('hide all: ' + await hiddenRows());
+  for (let i = 0; i < 3; i++) { await host.click('[data-act=rv-next]'); await host.waitForTimeout(200); }
+  await tv.waitForTimeout(400);
+  if ((await hiddenRows()) !== N - 3) fail('after 3 reveals: ' + await hiddenRows());
+  await tv.screenshot({ path: path.join(OUT, 'tvs-final-reveal.png') });
+  await host.click('[data-act=rv-end]'); await tv.waitForTimeout(400);
+  if (await hiddenRows()) fail('show all');
+  await tv.screenshot({ path: path.join(OUT, 'tvs-final.png') });
+  if (errs.length) fail('errors: ' + errs.join(' | '));
+  console.log(process.exitCode ? 'FAILED' : 'PASSED', '- screenshots in', OUT);
+  await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

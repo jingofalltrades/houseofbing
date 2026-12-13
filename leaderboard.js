@@ -5,35 +5,9 @@
 (function () {
   'use strict';
 
-  /* ---------- pure logic (also used by tests/leaderboard.test.js) ---------- */
-  // scores: { games: { runId: { playerId: pts } }, runs: { runId: { title } }, adj: { playerId: pts } }
-  // Returns ranked rows. Ties share the better place (1, 2, 2, 4). Rows carry a per-game breakdown,
-  // with runs of the same title added together and host adjustments shown as "Host bonus".
-  function standings(players, scores, opts) {
-    opts = opts || {};
-    var G = (scores && scores.games) || {}, R = (scores && scores.runs) || {}, A = (scores && scores.adj) || {};
-    var order = Object.keys(G).sort(); // run ids start with a base-36 timestamp, so this is play order
-    var rows = (players || []).filter(function (p) { return !(opts.hideBots && p.bot); }).map(function (p) {
-      var by = [], idx = {}, total = 0;
-      order.forEach(function (run) {
-        var v = Number((G[run] || {})[p.id]) || 0, t = (R[run] && R[run].title) || 'Game';
-        total += v;
-        if (!(t in idx)) { idx[t] = by.length; by.push({ title: t, pts: 0 }); }
-        by[idx[t]].pts += v;
-      });
-      var adj = Number(A[p.id]) || 0;
-      if (adj) by.push({ title: 'Host bonus', pts: adj });
-      total += adj;
-      return { id: p.id, name: p.name || 'Guest', bot: !!p.bot, total: total, byGame: by.filter(function (b) { return b.pts; }) };
-    });
-    rows.sort(function (a, b) { return b.total - a.total || String(a.name).localeCompare(String(b.name)); });
-    var rank = 0, prev = null;
-    rows.forEach(function (r, i) { if (r.total !== prev) { rank = i + 1; prev = r.total; } r.rank = rank; });
-    return rows;
-  }
-  // How many rows from the top are still hidden during a final reveal.
-  function hiddenCount(n, reveal) { return reveal && reveal.on ? Math.max(0, n - (reveal.shown || 0)) : 0; }
-
+  // Ranking and drawing live in core/board.js (HOBBoard), shared with the TV screen (index.html?tv=1).
+  var B = typeof module !== 'undefined' && module.exports ? require('./core/board.js') : window.HOBBoard;
+  var standings = B.standings, hiddenCount = B.hiddenCount;
   if (typeof module !== 'undefined' && module.exports) { module.exports = { standings: standings, hiddenCount: hiddenCount }; return; }
 
   /* ---------- page ---------- */
@@ -48,36 +22,22 @@
   var rows = function () { return standings(PL, SC, { hideBots: !showBots }); };
 
   var byId = function (id) { return PL.find(function (p) { return p.id === id; }) || { id: id }; };
-  var ord = function (n) { var t = n % 100, u = n % 10; return t > 10 && t < 14 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'; };
 
   function render() {
     var list = rows(), n = list.length, hid = hiddenCount(n, RV), t = Date.now(), c = esc(CURRENCY);
     $('#subtitle').textContent = 'Leaderboard · ' + CURRENCY;
-    // one column up to 8 guests, two after that; rows split evenly so everyone fits on one screen
-    var cols = n > 8 ? 2 : 1;
-    $('#board').style.setProperty('--cols', cols);
-    $('#board').style.setProperty('--rows', Math.max(1, Math.ceil(n / cols)));
-    var bots = PL.filter(function (p) { return p.bot; }).length;
-    if (!n) {
-      $('#board').innerHTML = '<li class="empty" style="display:block">' +
-        (bots && !showBots ? 'Only test bots so far. Tick "Show test bots" to see them.' : 'Nobody has joined yet.') + '</li>';
-    } else {
-      $('#board').innerHTML = list.map(function (r, i) {
-        // no +N badges during the final reveal: they would give away who scored last
-        var hidden = i < hid, d = deltas[r.id], live = !RV.on && d && t - d.t < 8000, cls = [];
-        if (!hidden && r.rank <= 3) cls.push('p' + r.rank);
-        if (hidden) cls.push('hidden');
-        if (live) cls.push('bump');
-        if (!hidden && justShown === r.id) cls.push('just');
-        var games = r.byGame.map(function (g) { return '<span>' + esc(g.title) + ' ' + g.pts + '</span>'; }).join('');
-        var badge = live ? '<span class="delta' + (d.v < 0 ? ' neg' : '') + '">' + (d.v > 0 ? '+' : '') + d.v + '</span>' : '';
-        var ph = PH[r.id], face = hidden ? '<span class="portrait back"><b>?</b></span>' : (window.HOBPortrait ? HOBPortrait.html(byId(r.id), '', ph && ph.url) : '');
-        return '<li class="' + cls.join(' ') + '"><span class="rk">' + (hidden ? '?' : r.rank + '<small>' + ord(r.rank) + '</small>') + '</span>' +
-          '<span class="frame">' + face + '</span>' +
-          '<div class="who"><div class="nm">' + (hidden ? '? ? ?' : esc(r.name) + badge) + '</div><div class="games">' + (hidden ? '<span>hidden</span>' : games) + '</div></div>' +
-          '<div class="tot">' + (hidden ? '000' : r.total) + '<span class="cur">' + c + '</span></div></li>';
-      }).join('');
-    }
+    var bots = PL.filter(function (p) { return p.bot; }).length, delta = {}, bump = {};
+    // no +N badges during the final reveal: they would give away who scored last
+    if (!RV.on) list.forEach(function (r) { var d = deltas[r.id]; if (d && t - d.t < 8000) { delta[r.id] = d.v; bump[r.id] = true; } });
+    var lay = B.layout(n);
+    $('#board').style.setProperty('--cols', lay.cols);
+    $('#board').style.setProperty('--rows', lay.rows);
+    var inner = B.html(list, {
+      hidden: hid, just: justShown, delta: delta, bump: bump, currency: CURRENCY,
+      empty: bots && !showBots ? 'Only test bots so far. Tick "Show test bots" to see them.' : 'Nobody has joined yet.',
+      face: function (r) { var ph = PH[r.id]; return window.HOBPortrait ? HOBPortrait.html(byId(r.id), '', ph && ph.url) : ''; }
+    });
+    $('#board').innerHTML = inner.replace(/^<ol[^>]*>|<\/ol>$/g, '');
     $('#ticker').textContent = RV.on ? (hid ? 'Final reveal in progress' : 'Final standings') : events.slice(-3).reverse().map(function (e) { return e.name + ' ' + (e.v > 0 ? '+' : '') + e.v; }).join('   ·   ');
     if (!$('#host').hidden) {
       var shown = Math.min(RV.shown || 0, n);

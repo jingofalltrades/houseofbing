@@ -9,7 +9,8 @@ Devil's Plan meets Jackbox Party. A static web app (no build step) hosted on Ver
 - `core/portrait.js`: `HOBPortrait`, drawn stand-in portraits per player id, or the guest's photo from `photos/{id}` (480x640 JPEG data URL). `fromVideo`/`fromFile` make the 3:4 crop.
 - `core/shell.js`: rooms, players, lineup (plan), night state machine, shared scoring, host, player and TV screens (`?tv=1`, read-only). Reads `photos/` and draws every guest through `face()` (also `HOB.face`, `ctx.face`).
 - `booth.html`, `booth.js`: host-only guest list (players with `expected:true` until they claim their name on a phone), default photos, and the arrival photo booth camera.
-- `leaderboard.html`, `leaderboard.js`: TV leaderboard and final reveal for a room. Read-only except `night/reveal`.
+- `core/board.js`: `HOBBoard`, the ranked board (portrait banners) and its ranking logic. The TV uses it for round standings in every game, the overall standings between games (animated in from last place up) and the end of the night (final reveal run from the host's Run tab, `night/reveal`).
+- `leaderboard.html`, `leaderboard.js`: optional leaderboard-only page for a second screen. The TV screen (`?tv=1`) already shows all standings.
 - `narration/scripts.js`: the narrator's words for each game's intro (one file, easy to edit). `core/narrator.js`: `HOBNarrator`, fills in numbers from the game's settings and plays each line from `audio/narration/<game>/<line>.mp3` if present, else browser speech (low pitch), else text. `narrator.html`, `narrator-page.js`: preview every line, set this device's voice, see which lines are recorded.
 - `games/party-kit.js`: shared helpers for the party games (`HOB.kit`). Load before the games that use it.
 - `games/*.js`: one file per game, registered with `HOB.register`. See `docs/ADDING-A-GAME.md`.
@@ -29,5 +30,5 @@ Style: leaderboard.html and booth.html use the VCT-inspired look (`html.vct` in 
 ## Testing
 - `node --check` each script.
 - Pure logic: `node -e "require('./games/memory-poker.js')"`.
-- Unit tests: `node --test tests/*.test.js`. Leaderboard end to end: `node tests/e2e-leaderboard.js`. Guest photos on every screen: `node tests/e2e-photos.js`. Intros end to end: `node tests/e2e-intro.js`.
+- Unit tests: `node --test tests/*.test.js`. Leaderboard end to end: `node tests/e2e-leaderboard.js`. Guest photos on every screen: `node tests/e2e-photos.js`. Intros end to end: `node tests/e2e-intro.js`. A whole night on the TV (round standings in all five games, overall board, final reveal): `node tests/e2e-tv-standings.js` (about 4 minutes).
 - End to end: serve the folder, stub `firebase` with an in-memory shim, drive host and players in separate Playwright contexts.

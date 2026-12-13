@@ -44,6 +44,12 @@ game's own scoring function. Games without a script start straight away.
 | `settings()`, `onSettings(cb)`, `setSettings(patch)` | Current settings. They change live when the host edits the Lineup tab. `setSettings` is host only. |
 | `players()`, `onPlayers(cb)` | Array of `{id, name, bot?}`. |
 | `totals()`, `onTotals(cb)` | Overall tickets per player id, and a callback when they change. |
+| `gameScores()` | This game's tickets per player id, as last passed to `setScores`. |
+| `tvStandings({pts, gain, detail})` | On the TV: this game's standings as the ranked board (portrait, place, name, tickets from the game). `pts` defaults to `gameScores()`, `gain` shows +N for the round, `detail` is text under each name. |
+| `tvAfter(key, ms, redraw)` | On the TV: true once `ms` (default `HOB.roundBeat`, 9 s) have passed since the TV first asked about `key`; calls `redraw` then. Show a round's reveal first, then `tvStandings`. Party games use `HOB.kit.tvRoundStandings`. |
+| `standingsCard({label, gain, pts})` | On phones: a card with the guest's place in this game, their tickets from it, their place tonight, and every player's game tickets. |
+
+After every round, show the game's standings on the TV (and phones). Between games the shell shows the overall board, animated in, so games don't need to.
 | `face(id)` | HTML for that guest's photo (booth or default, from `photos/{id}`) or their drawn portrait, 3:4. Put it before the name inside `.nm`, with the name in `<span class="nm-t">`. |
 | `setScores(map)` | Host only. Report this game's points as `{playerId: points}`. Call again to correct them. |
 | `finish()` | Host only. Ends the game and shows standings. |

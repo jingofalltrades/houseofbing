@@ -1,0 +1,48 @@
+# Adding a game
+
+1. Create `games/your-game.js`.
+2. Add `<script src="games/your-game.js"></script>` to `index.html` after `core/shell.js`.
+3. Register it:
+
+```js
+HOB.register({
+  id: 'your-game',
+  name: 'Your Game',
+  blurb: 'One line for the lineup.',
+  minPlayers: 2,
+  defaults: { rounds: 3, seconds: 30 },
+  settings: [ // rendered in the host's Lineup tab
+    { key: 'rounds', label: 'Rounds', type: 'number', min: 1, max: 20, presets: [3, 5] },
+    { key: 'title', label: 'Label', type: 'text' },
+    { key: 'hard', label: 'Hard mode', type: 'checkbox' }
+  ],
+  create(ctx) {
+    // build UI into ctx.playerEl (everyone) and ctx.hostEl (host only, otherwise null)
+    return { destroy() {} };
+  }
+});
+```
+
+## The `ctx` object
+
+| Member | Purpose |
+|---|---|
+| `db` | Store scoped to this run: `doc(path)` (get, set, update, delete, onSnapshot) and `collection(path)` (get, onSnapshot). Subscriptions are removed automatically when the run ends. |
+| `hostEl`, `playerEl` | Fresh DOM containers for this run. `hostEl` is null for non-hosts. |
+| `myId`, `isHost`, `currency` | Who is running this code. |
+| `now()` | Server-synced clock in ms. Use it for every timer. |
+| `settings()`, `onSettings(cb)`, `setSettings(patch)` | Current settings. They change live when the host edits the Lineup tab. `setSettings` is host only. |
+| `players()`, `onPlayers(cb)` | Array of `{id, name, bot?}`. |
+| `totals()` | Overall tickets per player id. |
+| `setScores(map)` | Host only. Report this game's points as `{playerId: points}`. Call again to correct them. |
+| `finish()` | Host only. Ends the game and shows standings. |
+| `interval(fn, ms)` | A timer cleared when the run ends. |
+| `esc`, `flash`, `enqueue` | HTML escape, toast message, serialized write queue. |
+
+## Rules of thumb
+
+- Only the host client runs timers and writes scores.
+- Realtime Database drops empty arrays, objects and null. Guard every read: `(x.list || [])`.
+- Never write `undefined`. The store JSON-cleans values, but keep data plain.
+- Keep pure logic (scoring, evaluators) at module scope and export it for node tests with `if (typeof module !== 'undefined') module.exports = {...}`.
+- Bots: players with `bot: true` have no phone. The host client must submit their moves.

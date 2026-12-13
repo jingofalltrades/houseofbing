@@ -1,0 +1,25 @@
+# The House of Bing
+
+Devil's Plan meets Jackbox Party. A static web app (no build step) hosted on Vercel, with Firebase Realtime Database for shared state. See `docs/VISION.md`.
+
+## Layout
+- `index.html`: markup and script order.
+- `styles.css`: all styles.
+- `core/store.js`: Firebase wrapper (`doc`, `collection`, `scope`).
+- `core/shell.js`: rooms, players, lineup (plan), night state machine, shared scoring, host and player screens.
+- `games/*.js`: one file per game, registered with `HOB.register`. See `docs/ADDING-A-GAME.md`.
+- `firebase-config.js`: public web config. `database.rules.json`: open rules (private party only).
+
+## Data under `rooms/CODE/`
+`night/plan`, `night/state`, `night/scores`, `players/{id}`, `games/{runId}/...`.
+
+## Conventions
+- Plain ES5-style scripts, no bundler, no framework.
+- Host client owns timers and score writes.
+- Guard against RTDB dropping empty arrays and objects.
+- Git identity for commits: jingofalltrades@gmail.com.
+
+## Testing
+- `node --check` each script.
+- Pure logic: `node -e "require('./games/memory-poker.js')"`.
+- End to end: serve the folder, stub `firebase` with an in-memory shim, drive host and players in separate Playwright contexts.

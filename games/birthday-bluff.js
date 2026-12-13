@@ -210,7 +210,22 @@
         db.doc('fakes/r' + S.round + '/' + myId).set(v).then(function () { L.render(); }, function () { ctx.flash('Your answer did not save. Tap again.'); });
       }
 
-      var L = K.loop(ctx, function () { return S; }, function () { renderHost(); renderPlayer(); }, onExpire);
+      /* ----- TV screen (read-only) ----- */
+      function renderTV() {
+        var el = ctx.tvEl; if (!el) return;
+        var c = cfg(), ph = S.phase, kick = 'Birthday Bluff' + (S.round ? ' · Question ' + S.round + ' of ' + c.rounds : ''), h = '';
+        if (ph === 'write') h = K.tvHead(kick, 'Write a fake answer on your phone', true) + '<div class="tv-q">' + esc(S.q || '') + '</div><p class="tv-note">' + Object.keys(FAKES).length + ' of ' + players().length + ' answers in.</p>';
+        else if (ph === 'vote') h = K.tvHead(kick, 'Which one is true?', true) + '<div class="tv-q">' + esc(S.q || '') + '</div><div class="tv-opts">' + (OPTS || []).map(function (o) { return '<div class="tv-opt">' + esc(o.text) + '</div>'; }).join('') + '</div>';
+        else if (ph === 'reveal' && RES && RES.round === S.round) {
+          h = K.tvHead(kick, 'The truth', false) + '<div class="tv-q">' + esc(RES.q || '') + '</div><div class="tv-opts">' + RES.options.map(function (o) {
+            var real = o.id === RES.realId, voters = Object.keys(RES.votes || {}).filter(function (v) { return RES.votes[v] === o.id; }).map(nameOf);
+            return '<div class="tv-opt' + (real ? ' real' : '') + '">' + esc(o.text) + (RES.laugh === o.id ? ' 😂' : '') + '<small>' + (real ? 'The real answer' : 'by ' + esc((o.authors || []).map(nameOf).join(', '))) + ' · ' + (voters.length ? esc(voters.join(', ')) : 'nobody') + '</small></div>';
+          }).join('') + '</div>';
+        } else h = K.tvHead(kick, 'Birthday Bluff', false) + '<p class="tv-lede">A question about the birthday pair goes up. Write a fake answer that sounds real, then pick the answer you think is true. Tickets for finding the truth, and for every guest your fake fools.</p>';
+        el.innerHTML = h;
+      }
+
+      var L = K.loop(ctx, function () { return S; }, function () { renderHost(); renderPlayer(); }, onExpire, renderTV);
       ctx.playerEl.addEventListener('click', function (e) {
         if (e.target.closest('[data-sent]')) { send(); return; }
         var b = e.target.closest('[data-opt]'); if (!b || b.disabled || S.phase !== 'vote' || K.timeLeft(S, now) <= 0) return;
@@ -231,7 +246,7 @@
         db.doc('options/r' + r).onSnapshot(function (s) { if (subR !== r) return; OPTS = s.exists ? (s.data() || []).filter(Boolean) : null; L.render(); });
         db.collection('votes/r' + r).onSnapshot(function (s) { if (subR !== r) return; var v = {}; s.docs.forEach(function (d) { v[d.id] = d.data(); }); VOTES = v; L.render(); });
         db.doc('fakes/r' + r + '/' + myId).onSnapshot(function (s) { if (subR !== r) return; if (s.exists) FAKES_MINE = s.data() || ''; L.render(); });
-        if (isHost) db.collection('fakes/r' + r).onSnapshot(function (s) { if (subR !== r) return; var f = {}; s.docs.forEach(function (d) { f[d.id] = d.data(); }); FAKES = f; L.render(); });
+        if (isHost || ctx.tvEl) db.collection('fakes/r' + r).onSnapshot(function (s) { if (subR !== r) return; var f = {}; s.docs.forEach(function (d) { f[d.id] = d.data(); }); FAKES = f; L.render(); });
       }
       db.doc('state').onSnapshot(function (s) { S = s.exists ? s.data() : { phase: 'intro', round: 0 }; if (S.round) watchRound(S.round); L.render(); });
       db.doc('result').onSnapshot(function (s) { RES = s.exists ? s.data() : null; if (RES) { RES.options = (RES.options || []).filter(Boolean); RES.options.forEach(function (o) { o.authors = o.authors || []; }); RES.votes = RES.votes || {}; RES.pts = RES.pts || {}; } L.render(); });

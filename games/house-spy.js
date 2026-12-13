@@ -218,7 +218,32 @@
         el.innerHTML = h;
       }
 
-      var L = K.loop(ctx, function () { return S; }, function () { renderHost(); renderPlayer(); }, onExpire);
+      /* ----- TV screen (read-only) ----- */
+      function renderTV() {
+        var el = ctx.tvEl; if (!el) return;
+        var c = cfg(), ph = S.phase, pl = players(), kick = 'House Spy' + (S.round ? ' · Round ' + S.round + ' of ' + c.rounds : ''), h = '';
+        var items = function (opts) {
+          return pl.map(function (p) {
+            var it = { name: p.name, img: opts.img ? DRAWS[p.id] : '', extra: '', cls: '' };
+            if (!opts.img && DRAWS[p.id]) { it.cls = 'done'; it.extra = '<b>✓</b>'; }
+            if (opts.tally) it.extra = '<b>' + (opts.tally[p.id] || 0) + '</b>';
+            if (opts.spies && opts.spies.indexOf(p.id) >= 0) { it.cls = 'hit'; it.extra += ' <span class="tag">SPY</span>'; }
+            return it;
+          });
+        };
+        if (ph === 'draw') h = K.tvHead(kick, 'Draw the secret word on your phone', true) + '<p class="tv-note">Spies only know the category. ' + Object.keys(DRAWS).length + ' of ' + pl.length + ' have started drawing.</p><div class="tv-names" style="margin-top:3vh">' +
+          pl.map(function (p) { return '<span' + (DRAWS[p.id] ? ' class="ok"' : '') + '>' + esc(p.name) + (DRAWS[p.id] ? ' ✓' : '') + '</span>'; }).join('') + '</div>';
+        else if (ph === 'discuss') h = K.tvHead(kick, 'Category: ' + esc(SECRET ? SECRET.cat : '') + ' · find the ' + (SECRET ? SECRET.spies.length : '') + ' spies', true) + K.tvGrid(esc, items({ img: true }));
+        else if (ph === 'vote') h = K.tvHead(kick + ' · ' + Object.keys(VOTES).length + ' of ' + pl.length + ' voted', 'Vote for a spy on your phone', true) + K.tvGrid(esc, items({ img: true }));
+        else if (ph === 'reveal' && RES && RES.round === S.round) {
+          h = K.tvHead(kick, 'The word was <span class="tv-word">' + esc(RES.word) + '</span>', false) +
+            '<p class="tv-note">Spies: <b>' + esc(RES.spies.map(nameOf).join(', ')) + '</b>. ' + (RES.escaped.length ? esc(RES.escaped.map(nameOf).join(', ')) + ' escaped. The House gains ' + RES.escaped.length * 10 + ' tickets.' : 'Every spy was caught.') + '</p>' +
+            K.tvGrid(esc, items({ img: true, tally: RES.tally, spies: RES.spies }));
+        } else h = K.tvHead(kick, 'House Spy', false) + '<p class="tv-lede">Everyone gets a secret word to draw, except the House Spies, who only know the category. When the drawings go up, talk it over and vote out the spies.</p>';
+        el.innerHTML = h;
+      }
+
+      var L = K.loop(ctx, function () { return S; }, function () { renderHost(); renderPlayer(); }, onExpire, renderTV);
       ctx.playerEl.addEventListener('click', function (e) {
         var b = e.target.closest('[data-vote]'); if (!b || S.phase !== 'vote' || K.timeLeft(S, now) <= 0) return;
         VOTES[myId] = b.dataset.vote; L.render();
@@ -234,7 +259,7 @@
       var subR = null;
       function watchRound(r) {
         if (subR === r) return; subR = r; DRAWS = {}; VOTES = {};
-        db.collection('draws/r' + r).onSnapshot(function (s) { if (subR !== r) return; DRAWS = {}; s.docs.forEach(function (d) { if (d.data()) DRAWS[d.id] = d.data(); }); if (S.phase !== 'draw' || isHost) L.render(); });
+        db.collection('draws/r' + r).onSnapshot(function (s) { if (subR !== r) return; DRAWS = {}; s.docs.forEach(function (d) { if (d.data()) DRAWS[d.id] = d.data(); }); if (S.phase !== 'draw' || isHost || ctx.tvEl) L.render(); });
         db.collection('votes/r' + r).onSnapshot(function (s) { if (subR !== r) return; var v = {}; s.docs.forEach(function (d) { v[d.id] = d.data(); }); VOTES = v; L.render(); });
       }
       db.doc('state').onSnapshot(function (s) { S = s.exists ? s.data() : { phase: 'intro', round: 0 }; if (S.round) watchRound(S.round); L.render(); });

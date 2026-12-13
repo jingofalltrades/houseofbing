@@ -21,7 +21,7 @@
   kit.timeLeft = function (S, now) { return S && S.endsAt ? Math.max(0, Math.ceil((S.endsAt - now()) / 1000)) : 0; };
   kit.tick = function (ctx, S) {
     var t = kit.timeLeft(S, ctx.now), dur = Math.max(1, (S && S.dur) || 1);
-    [ctx.hostEl, ctx.playerEl].forEach(function (root) {
+    [ctx.hostEl, ctx.playerEl, ctx.tvEl].forEach(function (root) {
       if (!root) return;
       root.querySelectorAll('[data-timer]').forEach(function (e) { e.textContent = t; e.classList.toggle('urgent', t > 0 && t <= 5); });
       root.querySelectorAll('.tbar i').forEach(function (i) { i.style.width = Math.min(100, t / dur * 100) + '%'; });
@@ -79,9 +79,9 @@
   };
 
   /* Render loop plus a host timer that calls onExpire when a timed phase runs out. */
-  kit.loop = function (ctx, getS, draw, onExpire) {
+  kit.loop = function (ctx, getS, draw, onExpire, drawTV) {
     var raf = 0, dead = false, lastZero = false, fired = null;
-    function render() { if (dead || raf) return; raf = requestAnimationFrame(function () { raf = 0; if (dead) return; draw(); kit.tick(ctx, getS()); }); }
+    function render() { if (dead || raf) return; raf = requestAnimationFrame(function () { raf = 0; if (dead) return; if (ctx.tvEl) { if (drawTV) drawTV(); } else draw(); kit.tick(ctx, getS()); }); }
     ctx.interval(function () {
       var S = getS(); kit.tick(ctx, S);
       var z = !!(S.endsAt && kit.timeLeft(S, ctx.now) === 0);
@@ -90,6 +90,19 @@
       if (ctx.isHost && S.endsAt && ctx.now() >= S.endsAt + 800 && fired !== tag) { fired = tag; onExpire(S); }
     }, 250);
     return { render: render, stop: function () { dead = true; } };
+  };
+
+  /* TV screen pieces (?tv=1). Classes live in styles.css under "TV screen" and "party games on the TV". */
+  kit.tvHead = function (kicker, title, timed) {
+    return '<div class="tv-head"><div><div class="tv-kicker">' + kicker + '</div><div class="tv-title">' + title + '</div></div>' +
+      (timed ? '<div class="tv-clock"><span class="big" data-timer></span></div>' : '') + '</div>' + (timed ? '<div class="tbar tv-bar"><i></i></div>' : '');
+  };
+  /* Drawings sized so every player fits on one screen. items: [{name, img, extra, cls}] */
+  kit.tvGrid = function (esc, items) {
+    var n = Math.max(1, items.length), cols = n <= 4 ? n : n <= 8 ? 4 : n <= 12 ? 6 : n <= 21 ? 7 : 8, rows = Math.ceil(n / cols);
+    return '<div class="tv-dgrid" style="--cols:' + cols + ';--rows:' + rows + '">' + items.map(function (it) {
+      return '<figure class="' + (it.cls || '') + '">' + (it.img ? '<img src="' + esc(it.img) + '" alt="">' : '<div class="blank">…</div>') + '<figcaption><span>' + esc(it.name) + '</span>' + (it.extra || '') + '</figcaption></figure>';
+    }).join('') + '</div>';
   };
 
   window.HOB.kit = kit;

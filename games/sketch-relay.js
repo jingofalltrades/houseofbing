@@ -228,7 +228,33 @@
         db.doc('entries/r' + S.round + '/' + owner + '_' + S.step).set({ by: myId, kind: 'guess', data: v }).then(function () { MINE[key] = true; var b = ctx.playerEl.querySelector('[data-send]'); if (b) b.textContent = 'Saved. Tap to update'; }, function () { ctx.flash('Your guess did not save. Tap again.'); });
       }
 
-      var L = K.loop(ctx, function () { return S; }, function () { renderHost(); renderPlayer(); }, onExpire);
+      /* ----- TV screen (read-only) ----- */
+      function renderTV() {
+        var el = ctx.tvEl; if (!el) return;
+        var c = cfg(), ph = S.phase, kick = 'Sketch Relay' + (S.round ? ' · Round ' + S.round + ' of ' + c.rounds : ''), h = '';
+        if (ph === 'step' && PLAN) {
+          var got = {}; Object.keys(ENTRIES).forEach(function (k) { if (+k.split('_').pop() === S.step && ENTRIES[k] && ENTRIES[k].data) got[ENTRIES[k].by] = true; });
+          h = K.tvHead(kick + ' · Step ' + (S.step + 1) + ' of ' + (S.total || 0), kindAt(S.step) === 'draw' ? 'Draw on your phone' : 'Guess the drawing on your phone', true) +
+            chains().map(function (ch, i) { return '<div class="tv-sub" style="margin-top:2vh">Chain ' + (i + 1) + '</div><div class="tv-names">' + ch.map(function (id) { return '<span' + (got[id] ? ' class="ok"' : '') + '>' + esc(nameOf(id)) + (got[id] ? ' ✓' : '') + '</span>'; }).join('') + '</div>'; }).join('');
+        } else if (ph === 'playback' && PLAN) {
+          var all = books(), bk = all[S.book];
+          if (bk) {
+            var n = stepsFor((chains()[bk.chain] || []).length), cells = '<div class="st prompt"><div class="by">Prompt</div><div class="g">' + esc(PLAN.prompts[bk.owner] || '') + '</div></div>';
+            for (var s = 0; s < n; s++) {
+              var e = ENTRIES[bk.owner + '_' + s];
+              cells += '<div class="st"><div class="by">' + esc(e ? nameOf(e.by) : '…') + '</div>' + (e && e.data ? (e.kind === 'draw' ? '<img src="' + esc(e.data) + '" alt="">' : '<div class="g">' + esc(e.data) + '</div>') : '<div class="g">…</div>') + '</div>';
+            }
+            h = K.tvHead(kick + ' · Book ' + (S.book + 1) + ' of ' + all.length + ' · Chain ' + (bk.chain + 1), esc(nameOf(bk.owner)) + '\'s book' + (MATCH[bk.owner] ? ' ✓ made it' : ''), false) +
+              '<div class="tv-book" style="--steps:' + (n + 1) + '">' + cells + '</div><p class="tv-note">Tap ♥ on your phone for your favorite moment in each chain.</p>';
+          }
+        } else if (ph === 'scored' && RES && RES.round === S.round) {
+          var rows = players().map(function (p) { return { n: p.name, v: RES.pts[p.id] || 0 }; }).sort(function (a, b) { return b.v - a.v; }).slice(0, 10);
+          h = K.tvHead(kick, 'Round tickets', false) + '<ul class="tv-lb">' + rows.map(function (r, i) { return '<li><span class="n">' + (i + 1) + '</span><span class="nm">' + esc(r.n) + '</span><span></span><span class="v">+' + r.v + '</span></li>'; }).join('') + '</ul>';
+        } else h = K.tvHead(kick, 'Sketch Relay', false) + '<p class="tv-lede">Draw your prompt. It passes down your chain: the next person guesses it, the next draws that guess, and so on. Then we watch every book fall apart up here.</p>';
+        el.innerHTML = h;
+      }
+
+      var L = K.loop(ctx, function () { return S; }, function () { renderHost(); renderPlayer(); }, onExpire, renderTV);
       ctx.playerEl.addEventListener('click', function (e) {
         var s = e.target.closest('[data-send]'); if (s) { sendGuess(s.dataset.owner); return; }
         var h = e.target.closest('[data-heart]'); if (!h || S.phase !== 'playback') return;
@@ -248,7 +274,7 @@
         if (subR === r) return; subR = r; ENTRIES = {}; VOTES = {}; MATCH = {}; MINE = {};
         db.collection('entries/r' + r).onSnapshot(function (s) {
           if (subR !== r) return; var m = {}; s.docs.forEach(function (d) { if (d.data()) m[d.id] = d.data(); }); ENTRIES = m;
-          if (isHost || S.phase !== 'step') L.render();
+          if (isHost || ctx.tvEl || S.phase !== 'step') L.render();
         });
         db.collection('votes/r' + r).onSnapshot(function (s) { if (subR !== r) return; var v = {}; s.docs.forEach(function (d) { v[d.id] = d.data(); }); VOTES = v; if (S.phase === 'playback') L.render(); });
         db.doc('matched/r' + r).onSnapshot(function (s) { if (subR !== r) return; MATCH = (s.exists && s.data()) || {}; L.render(); });

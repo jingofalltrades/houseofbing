@@ -1,0 +1,55 @@
+// Unit tests for the party games' pure logic. Run: node --test tests/*.test.js
+const test = require('node:test');
+const assert = require('node:assert');
+const kit = require('../games/party-kit.js');
+const spy = require('../games/house-spy.js');
+const relay = require('../games/sketch-relay.js');
+const bluff = require('../games/birthday-bluff.js');
+const P = ids => ids.map(id => ({ id }));
+
+test('House Spy: votes on spies pay, escaped spies pay, ties at the cut are all caught', () => {
+  const r = spy.scoreRound(P(['a', 'b', 'c', 'd', 'e', 'f']), ['a', 'b'], { c: 'a', d: 'a', e: 'b', f: 'c', a: 'c', b: 'd' }, {}, spy.DEFAULTS);
+  assert.deepStrictEqual(r.caught, ['a', 'c']);
+  assert.deepStrictEqual(r.escaped, ['b']);
+  assert.deepStrictEqual(r.pts, { a: 0, b: 5, c: 3, d: 3, e: 3, f: 1 });
+  const g = spy.scoreRound(P(['a', 'b', 'c']), ['a'], { b: 'a', c: 'a' }, { a: true }, spy.DEFAULTS);
+  assert.strictEqual(g.pts.a, spy.DEFAULTS.guessBonus);
+});
+
+test('House Spy: word list parsing falls back to defaults', () => {
+  assert.deepStrictEqual(spy.parseWords('Food: taco, sushi'), [{ cat: 'Food', words: ['taco', 'sushi'] }]);
+  assert.ok(spy.parseWords('nonsense').length > 1);
+});
+
+test('Sketch Relay: every book visits each chain member once and starts with its owner', () => {
+  for (const n of [2, 3, 5, 7, 12, 20]) {
+    const ids = [...Array(n)].map((_, i) => 'p' + i), ch = relay.makeChains(ids, 5);
+    for (const c of ch) {
+      assert.ok(relay.stepsFor(c.length) % 2 === 0, 'chains end on a guess');
+      for (let s = 0; s < relay.stepsFor(c.length); s++) assert.strictEqual(new Set(c.map(p => relay.bookFor(ch, p, s))).size, c.length);
+      for (const o of c) {
+        const by = []; for (let s = 0; s < relay.stepsFor(c.length); s++) by.push(c.find(p => relay.bookFor(ch, p, s) === o));
+        assert.strictEqual(by[0], o); assert.strictEqual(new Set(by).size, by.length);
+      }
+    }
+  }
+  assert.deepStrictEqual(relay.makeChains([...Array(20)].map((_, i) => i), 5).map(c => c.length), [5, 5, 5, 5]);
+});
+
+test('Sketch Relay: favorites, participation and matches', () => {
+  const E = { a_0: { by: 'a', kind: 'draw', data: 'x' }, a_1: { by: 'b', kind: 'guess', data: 'y' }, b_0: { by: 'b', kind: 'draw', data: 'x' } };
+  const pts = relay.scoreRound([['a', 'b', 'c', 'd']], E, { c: { c0: 'a_1' }, d: { c0: 'a_1' }, b: { c0: 'a_1' } }, { a: true }, relay.DEFAULTS);
+  assert.deepStrictEqual(pts, { a: 2, b: 5, c: 1, d: 1 });
+});
+
+test('Birthday Bluff: options merge duplicate fakes, drop ones too close to the truth, and score', () => {
+  const b = bluff.buildOptions('Paris', { a: 'London', b: 'london', c: 'paris', d: 'Rome', e: 'Tokyo' }, { d: 3 }, 2, kit.shuffle);
+  const texts = b.options.map(o => o.text.toLowerCase()).sort();
+  assert.deepStrictEqual(texts, ['london', 'paris', 'tokyo']);
+  const lon = b.options.find(o => /london/i.test(o.text));
+  assert.deepStrictEqual(lon.authors, ['a', 'b']);
+  const pts = bluff.scoreRound(P(['a', 'b', 'c', 'd', 'e']), b.options, b.realId, { c: b.realId, d: lon.id, e: lon.id, a: lon.id }, lon.id, bluff.DEFAULTS);
+  assert.deepStrictEqual(pts, { a: 4, b: 4, c: 2, d: 0, e: 0 });
+  assert.ok(bluff.tooClose('Pariss', 'Paris'));
+  assert.ok(!bluff.tooClose('Berlin', 'Paris'));
+});

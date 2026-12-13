@@ -281,3 +281,29 @@ html.tvboard{background:radial-gradient(ellipse at top,var(--felt) 0%,var(--felt
 .tvboard .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px;color:var(--muted);font-size:13px}
 .tvboard .ticker{font:500 13px var(--mono);color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;flex:1}
 .tvboard .check{margin:0}
+
+/* ---------- party games on the TV (House Spy, Sketch Relay, Birthday Bluff) ---------- */
+.tv-dgrid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--cols),1fr);grid-template-rows:repeat(var(--rows),1fr);gap:1.4vh}
+.tv-dgrid figure{margin:0;min-height:0;display:flex;flex-direction:column;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:1.4vh;padding:.8vh}
+.tv-dgrid figure img,.tv-dgrid figure .blank{flex:1;min-height:0;width:100%;object-fit:contain;background:#fff;border-radius:1vh}
+.tv-dgrid figure .blank{display:flex;align-items:center;justify-content:center;color:#93A79C;font-size:3vh}
+.tv-dgrid figcaption{flex:none;display:flex;justify-content:space-between;gap:1vh;font:600 2.3vh var(--body);margin-top:.6vh;white-space:nowrap;overflow:hidden}
+.tv-dgrid figcaption b{color:#E3B65A}
+.tv-dgrid figure.hit{border-color:#F0877B;box-shadow:0 0 0 .5vh #F0877B}
+.tv-dgrid figure.done{border-color:#6CCB92}
+.tv-dgrid .tag{border-color:#F0877B;color:#F0877B;font-size:1.6vh}
+.tv-q{font:800 6vh/1.15 var(--display);max-width:88vw}
+.tv-opts{display:grid;grid-template-columns:1fr 1fr;gap:1.6vh;align-content:start}
+.tv-opt{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:1.6vh;padding:1.6vh 2vh;font:700 3.6vh/1.2 var(--body)}
+.tv-opt small{display:block;font:500 2.2vh var(--body);color:#93C2AA;margin-top:.6vh}
+.tv-opt.real{background:#1E5A45;border-color:#6CCB92;box-shadow:0 0 0 .5vh #6CCB92}
+.tv-word{font:800 12vh/1 var(--display);color:#E3B65A}
+.tv-book{flex:1;min-height:0;display:grid;grid-template-columns:repeat(var(--steps),1fr);gap:1.6vh;align-items:stretch}
+.tv-book .st{min-height:0;display:flex;flex-direction:column;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:1.6vh;padding:1.2vh}
+.tv-book .st .by{font:500 2vh var(--mono);color:#93C2AA;text-transform:uppercase;letter-spacing:.06em;margin-bottom:1vh}
+.tv-book{align-items:center}
+.tv-book .st{align-self:stretch;justify-content:center}
+.tv-book .st img{width:100%;aspect-ratio:1/1;height:auto;max-height:100%;object-fit:contain;background:#fff;border-radius:1vh}
+.tv-book .st .g{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font:800 4.4vh/1.15 var(--display)}
+.tv-book .st.prompt{background:#1E5A45;border-color:#E3B65A}
+.tv-names span.ok{border-color:#6CCB92;color:#6CCB92}

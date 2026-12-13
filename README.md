@@ -26,6 +26,7 @@ Test bots are hidden on the board unless "Show test bots" is ticked (or add `&bo
 - Memory Poker
 - House Spy: everyone draws a secret word, a few spies only know the category, the room votes.
 - Sketch Relay: drawing telephone in chains of about five, with a playback on the big screen.
+- Fragments: a team memory game after Fragments of Memory. The TV shows a generated party scene, then teams answer questions about it with a rotating captain. Halfway through, a second look shows only a few rooms.
 - Birthday Bluff: fake answers to questions about the birthday pair. Edit the questions and real answers in the Lineup tab.
 
 The three party games draw their public view (drawings, answers, playback, reveals) on the TV screen (`?room=CODE&tv=1`) and on the host's Run tab.

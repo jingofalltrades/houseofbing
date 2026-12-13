@@ -53,3 +53,27 @@ test('Birthday Bluff: options merge duplicate fakes, drop ones too close to the 
   assert.ok(bluff.tooClose('Pariss', 'Paris'));
   assert.ok(!bluff.tooClose('Berlin', 'Paris'));
 });
+
+const frag = require('../games/fragments.js');
+test('Fragments: every scene yields distinct four-option questions with a valid answer', () => {
+  for (let s = 1; s < 150; s++) {
+    const sc = frag.makeScene(s * 7919), qs = frag.makeQuestions(sc, 10, s * 7919);
+    assert.ok(qs.length >= 8);
+    for (const q of qs) { assert.strictEqual(new Set(q.options).size, 4); assert.ok(q.answer >= 0 && q.answer < 4); }
+    assert.strictEqual(sc.people.filter(p => p.hat === 'crown').length, 1);
+    assert.strictEqual(sc.people.filter(p => p.item === 'microphone').length, 1);
+  }
+  const a = frag.makeScene(5), b = frag.makeScene(5);
+  assert.deepStrictEqual(a, b, 'same seed, same scene');
+});
+test('Fragments: captain rotates, captain pick wins, team majority is the fallback, ties share a place', () => {
+  const t = { members: ['a', 'b', 'c'] };
+  assert.strictEqual(frag.captainOf(t, 4), 'b');
+  assert.deepStrictEqual(frag.teamPick(t, 0, { a: 2, b: 1, c: 1 }), { pick: 2, by: 'captain' });
+  assert.deepStrictEqual(frag.teamPick(t, 0, { b: 1, c: 1 }), { pick: 1, by: 'team' });
+  assert.deepStrictEqual(frag.teamPick(t, 0, {}), { pick: null, by: 'none' });
+  const teams = [{ members: ['a'] }, { members: ['b'] }, { members: ['c'] }];
+  const f = frag.finalTickets(teams, { 0: 3, 1: 5, 2: 3 }, { placements: '6,4,2', participation: 1 });
+  assert.deepStrictEqual(f.pts, { a: 4, b: 6, c: 4 });
+  assert.deepStrictEqual(frag.makeTeams([...Array(20)].map((_, i) => i), 5).map(x => x.members.length), [5, 5, 5, 5]);
+});

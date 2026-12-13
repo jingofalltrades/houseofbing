@@ -14,7 +14,8 @@ HOB.register({
   settings: [ // rendered in the host's Lineup tab
     { key: 'rounds', label: 'Rounds', type: 'number', min: 1, max: 20, presets: [3, 5] },
     { key: 'title', label: 'Label', type: 'text' },
-    { key: 'hard', label: 'Hard mode', type: 'checkbox' }
+    { key: 'hard', label: 'Hard mode', type: 'checkbox' },
+    { key: 'list', label: 'Long text', type: 'textarea', hint: 'Optional help line' }
   ],
   create(ctx) {
     // build UI into ctx.playerEl (everyone) and ctx.hostEl (host only, otherwise null)
@@ -40,6 +41,9 @@ HOB.register({
 | `esc`, `flash`, `enqueue` | HTML escape, toast message, serialized write queue. |
 
 ## Rules of thumb
+
+- Name host buttons `data-act` values freely. The shell ignores clicks inside the game's host panel.
+- `games/party-kit.js` (`HOB.kit`) has shared helpers: timers, a render loop that calls you when a timed phase runs out, a finger drawing pad, bot scribbles and drawing tiles.
 
 - Only the host client runs timers and writes scores.
 - Realtime Database drops empty arrays, objects and null. Guard every read: `(x.list || [])`.

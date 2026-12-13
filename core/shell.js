@@ -225,6 +225,7 @@
 
   function fieldHTML(it, f, v) {
     var id = 'f-' + it.key + '-' + f.key;
+    if (f.type === 'textarea') return '<div class="wide"><label for="' + id + '">' + esc(f.label) + '</label><textarea id="' + id + '" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-type="textarea"' + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>' + esc(v) + '</textarea>' + (f.hint ? '<p class="hint">' + esc(f.hint) + '</p>' : '') + '</div>';
     if (f.type === 'checkbox') return '<label class="check wide"><input type="checkbox" id="' + id + '" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '"' + (v ? ' checked' : '') + '> ' + esc(f.label) + '</label>';
     var pre = (f.presets || []).map(function (n) { return '<button class="btn sm' + (+v === n ? '' : ' ghost') + '" data-act="preset" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-v="' + n + '">' + n + '</button>'; }).join('');
     return '<div class="' + (f.type === 'text' ? 'wide' : '') + '"><label for="' + id + '">' + esc(f.label) + '</label><input id="' + id + '" type="' + (f.type === 'number' ? 'number' : 'text') + '"' + (f.min != null ? ' min="' + f.min + '"' : '') + (f.max != null ? ' max="' + f.max + '"' : '') + ' value="' + esc(v) + '" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-type="' + f.type + '">' + (pre ? '<div class="row" style="margin-top:6px">' + pre + '</div>' : '') + '</div>';
@@ -279,7 +280,7 @@
 
   /* ---------- host actions (delegated) ---------- */
   function onHostClick(e) {
-    var b = e.target.closest('[data-act]'); if (!b) return;
+    var b = e.target.closest('[data-act]'); if (!b || b.closest('#game-host')) return; // game buttons belong to the game
     var a = b.dataset.act, key = b.dataset.key;
     if (a === 'start-night') startNight();
     else if (a === 'next') next();

@@ -18,6 +18,11 @@ Keep the host device awake and on this page. It runs the timers.
 
 ## Games
 - Memory Poker
+- House Spy: everyone draws a secret word, a few spies only know the category, the room votes.
+- Sketch Relay: drawing telephone in chains of about five, with a playback on the big screen.
+- Birthday Bluff: fake answers to questions about the birthday pair. Edit the questions and real answers in the Lineup tab.
+
+The three party games show their public view (drawings, answers, reveals) on the host's Run tab, so put the host device on the TV for now.
 
 Add more: `docs/ADDING-A-GAME.md`.
 

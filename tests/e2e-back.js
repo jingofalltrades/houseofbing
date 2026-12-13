@@ -87,7 +87,7 @@ const check = (ok, m) => { if (!ok) fail(m); else console.log('ok -', m); };
   check(sumGames(n.scores) === pay1 && adjSum(n.scores) === 5, 'tickets unchanged after Back');
   check(!Object.values(n.scores.runs).some(r => r.key === k2), 'the abandoned ' + plan[1].title + ' attempt no longer counts');
   await tv.waitForTimeout(300);
-  check((await tv.textContent('#tv-shell')).includes('Game complete'), 'TV shows the Memory Poker results');
+  { const t = await tv.textContent('#tv-shell'); check(t.includes('Overall standings') && t.includes(plan[0].title + ' complete'), 'TV shows the Memory Poker results'); }
   check(!(await ph.isHidden('#pv-between')), 'phone shows the Memory Poker results');
   await host.screenshot({ path: path.join(OUT, 'back-host-armed-before.png') });
 

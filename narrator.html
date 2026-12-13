@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Narrator · The House of Bing</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" class="narp">
+  <header class="top"><div class="brand">The House of Bing <small>Narrator</small></div><div class="chip" id="role">default settings</div></header>
+  <div id="msg"></div>
+
+  <div class="card">
+    <h2>Voice on this device</h2>
+    <p>Saved in this browser. Set it on the computer that runs the TV screen, since that is where the intro plays.</p>
+    <div class="fields">
+      <div><label for="v-sound">Sound</label>
+        <select id="v-sound">
+          <option value="voice">Recordings, then the speech voice</option>
+          <option value="files">Recordings only, otherwise text</option>
+          <option value="off">Text only, no sound</option>
+        </select></div>
+      <div><label for="v-voice">Speech voice</label><select id="v-voice"></select></div>
+      <div><label for="v-pitch">Pitch <span id="v-pitch-v"></span></label><input id="v-pitch" type="range" min="0" max="2" step="0.05"></div>
+      <div><label for="v-rate">Speed <span id="v-rate-v"></span></label><input id="v-rate" type="range" min="0.5" max="1.4" step="0.02"></div>
+    </div>
+    <div class="row" style="margin-top:12px"><button class="btn sm" id="v-test">Test the voice</button><button class="btn sm ghost" id="v-reset">Reset to default</button><button class="btn sm ghost" id="stop">Stop</button></div>
+    <p class="hint" id="v-note"></p>
+  </div>
+
+  <div class="card">
+    <h2>Recording your own lines</h2>
+    <p>Save each line as <code>audio/narration/&lt;game&gt;/&lt;line&gt;.mp3</code> in the repo (.m4a, .wav and .ogg work too). The path is under every line below. A line with a recording plays it; the rest use the speech voice. Edit the words in <code>narration/scripts.js</code>.</p>
+    <p>Lines marked <span class="tag">SETTINGS</span> read numbers from the game's settings. If you record one and later change that setting, record it again.</p>
+    <div class="row"><button class="btn sm" id="copy">Copy the whole script</button><button class="btn sm ghost" id="recheck">Check for recordings again</button></div>
+  </div>
+
+  <div id="games"></div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="core/store.js"></script>
+<script>window.HOB = { games: {}, register: function (g) { this.games[g.id] = g; } };</script>
+<script src="games/memory-poker.js"></script>
+<script src="games/party-kit.js"></script>
+<script src="games/house-spy.js"></script>
+<script src="games/sketch-relay.js"></script>
+<script src="games/birthday-bluff.js"></script>
+<script src="games/fragments.js"></script>
+<script src="narration/scripts.js"></script>
+<script src="core/narrator.js"></script>
+<script src="narrator-page.js"></script>
+</body>
+</html>

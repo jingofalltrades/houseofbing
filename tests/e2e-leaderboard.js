@@ -41,7 +41,7 @@ const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
   const n0 = (await tv.$$('.board li')).length; if (n0 !== 12) fail('tv rows ' + n0);
 
   await host.click('[data-sub=run]');
-  await host.click('[data-act=start-night]'); await host.waitForSelector('[data-act=start]');
+  await host.click('[data-act=start-night]'); await host.click('[data-act=intro-start]'); await host.waitForSelector('[data-act=start]');
   for (let i = 0; i < 2; i++) {
     await host.click('[data-act=start]'); await host.waitForSelector('[data-act=skip]');
     await host.click('[data-act=skip]'); await host.waitForSelector('[data-act=end]'); await host.waitForTimeout(300);

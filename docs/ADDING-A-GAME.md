@@ -24,6 +24,14 @@ HOB.register({
 });
 ```
 
+## Narrated intro
+
+Before a game starts, the TV plays a narrated how-to-play intro and phones show a short version.
+To give a new game one, add an entry keyed by its id to `narration/scripts.js` (lines and phone steps)
+and a `FACTS` function in `core/narrator.js` that reads the numbers its lines quote from its settings,
+plus the scoring rows. Add a case to `tests/narrator.test.js` that checks those numbers against the
+game's own scoring function. Games without a script start straight away.
+
 ## The `ctx` object
 
 | Member | Purpose |

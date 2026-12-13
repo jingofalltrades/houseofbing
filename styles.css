@@ -503,3 +503,55 @@ input[type=checkbox],input[type=radio]{accent-color:var(--brass)}
 .frag-tres em{font:400 4vh var(--display);font-style:normal;text-align:center}
 .frag-tres b{font-size:4vh;color:var(--bad);text-align:center}
 .frag-tres.ok b{color:var(--good)}
+
+/* ---------- Narrated intros (core/narrator.js) ----------
+   TV: the narrator's line, large, with an optional panel (how to play, or how you score) and progress pips.
+   Phones: a short how-to card. Host: the intro's line list with play-from buttons. */
+.nar{height:100%;display:flex;flex-direction:column;gap:2vh;min-height:0;position:relative}
+.nar::before{content:'';position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 30% 55%,rgba(255,70,85,.12),transparent 60%),linear-gradient(180deg,transparent 40%,rgba(0,0,0,.5));animation:narPulse 7s ease-in-out infinite}
+.nar>*{position:relative}
+.nar-stage{flex:1;min-height:0;display:grid;grid-template-columns:1fr;gap:4vw;align-items:center}
+.nar-stage.has-panel{grid-template-columns:1.3fr 1fr}
+.nar-say{min-width:0}
+.nar-line{font:500 5.6vh/1.35 var(--body);margin:0;max-width:64vw;color:#ECE8E1;animation:narIn 1s ease-out both}
+.nar-plain .nar-line{font-size:6.6vh;max-width:82vw}
+.nar-big{font:400 17vh/.95 var(--display);text-transform:uppercase;color:#FF4655;margin-bottom:4vh;animation:narIn 1.6s ease-out both}
+.nar-panel{background:#1A2530;border-left:.6vh solid #FF4655;padding:3vh 2.4vw;clip-path:var(--cut);animation:narIn .8s ease-out both}
+.nar-steps{margin:0;padding-left:1.3em;font:500 3.6vh/1.4 var(--body)}
+.nar-steps li{margin:0 0 1.6vh}
+.nar-steps li::marker{color:#FF4655;font-family:var(--display)}
+.nar-end .nar-steps{font-size:4.4vh}
+#tv table.nar-score{width:100%;border-collapse:collapse;font:600 3vh var(--mono);letter-spacing:.02em}
+#tv .nar-score td{padding:.75vh 0;border-bottom:1px solid rgba(236,232,225,.12)}
+.nar-score td+td{text-align:right;color:#FF4655;font-variant-numeric:tabular-nums;padding-left:12px}
+.nar-wait{font:400 4.4vh var(--display);text-transform:uppercase;letter-spacing:.04em;color:#FF4655;margin:4vh 0 0;animation:narPulse 2.4s ease-in-out infinite}
+.nar-foot{flex:none;display:flex;justify-content:space-between;align-items:center;gap:2vw;min-height:3vh}
+.nar-pips{display:flex;gap:.8vh}
+.nar-pips i{width:4vh;height:.7vh;background:rgba(236,232,225,.18)}
+.nar-pips i.done{background:rgba(255,70,85,.5)}
+.nar-pips i.on{background:#FF4655}
+.nar-hint{font:600 2.2vh var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#F5C451}
+@keyframes narIn{from{opacity:0;transform:translateY(1.2vh);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+@keyframes narPulse{0%,100%{opacity:.65}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.nar-line,.nar-big,.nar-panel,.nar::before,.nar-wait{animation:none}}
+.nar-phone h2{font-size:26px}
+.nar-phone ol{margin:6px 0 4px;padding-left:1.4em}
+.nar-phone li{margin-bottom:8px}
+.nar-phone li::marker{color:var(--brass);font-family:var(--display)}
+.nar-phone table.nar-score{width:100%;border-collapse:collapse;font:600 15px var(--mono)}
+.nar-phone .nar-score td{padding:6px 0;border-bottom:1px solid var(--line)}
+details.nar-lines{flex-basis:100%;margin-top:10px}
+details.nar-lines summary{cursor:pointer;font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+details.nar-lines ol{list-style:none;margin:10px 0 0;padding:0}
+details.nar-lines li{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+details.nar-lines li .btn{flex:none}
+/* narrator.html */
+.narp code{font:500 12px var(--mono);color:var(--muted);word-break:break-all}
+.narp select{width:100%;font:500 15px var(--body);padding:9px 10px;border-radius:0;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.narp input[type=range]{width:100%;accent-color:var(--brass)}
+.nar-list{list-style:none;margin:12px 0 0;padding:0}
+.nar-list .nl{display:flex;gap:12px;align-items:flex-start;padding:10px 8px;border-bottom:1px solid var(--line)}
+.nar-list .nl.on{background:var(--brass-soft);box-shadow:inset 3px 0 0 var(--brass)}
+.nar-list .txt{font-size:16px;line-height:1.4}
+.nar-list .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
+.nar-list .tag.rec{background:var(--good);color:#0F1923;border-color:var(--good)}

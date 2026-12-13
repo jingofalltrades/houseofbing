@@ -51,8 +51,57 @@
     var it = itemByKey(key); if (!it) return;
     var st = { mode: 'play', key: key, phase: 'running' };
     if (it.type === 'game') st.run = 'r' + rid();
+    if (introOn(it)) { st.phase = 'intro'; st.intro = { n: rid(), from: 0 }; }
     enq(function () { return (PLAN ? Promise.resolve() : db.doc('night/plan').set(clean(plan()))).then(function () { return db.doc('night/state').set(st); }); });
   }
+  /* ---------- narrated intros (core/narrator.js, narration/scripts.js) ---------- */
+  var NAR = window.HOBNarrator || null;
+  function introOn(it) { return !!(NAR && it && it.type === 'game' && it.intro !== false && NAR.has(it.game)); }
+  function introLines(it) { return NAR && it ? NAR.lines(it.game, settingsOf(it), PL.length) : []; }
+  function introFacts(it) { return NAR && it ? NAR.facts(it.game, settingsOf(it), PL.length) : { rows: [] }; }
+  function introStart() { if (NS.phase !== 'intro') return; var st = Object.assign({}, NS, { phase: 'running' }); delete st.intro; enq(function () { return db.doc('night/state').set(clean(st)); }); }
+  function introPlay(from) {
+    var it = curItem(); if (!it || it.type !== 'game' || !NS.run) return;
+    var st = Object.assign({}, NS, { phase: 'intro', intro: { n: rid(), from: from || 0 } });
+    enq(function () { return db.doc('night/state').set(clean(st)); });
+  }
+  var narOpen = false;
+  /* The TV plays the intro: NS.intro.n changes on every start or replay, NS.intro.from is the first line. */
+  var TVN = { n: null, i: 0, done: false, player: null };
+  function tvIntroSync() {
+    var it = curItem(), on = isTV && NAR && it && it.type === 'game' && NS.phase === 'intro' && NS.intro;
+    if (!on) { if (TVN.player) TVN.player.stop(); TVN.n = null; return; }
+    if (TVN.n === NS.intro.n) return;
+    TVN.n = NS.intro.n; TVN.done = false; TVN.i = NS.intro.from || 0;
+    if (TVN.player) TVN.player.stop();
+    var ls = introLines(it);
+    TVN.player = new NAR.Player({ game: it.game, onLine: function (i) { TVN.i = i; sched(); }, onEnd: function () { TVN.done = true; sched(); } });
+    TVN.player.play(ls, TVN.i);
+  }
+  function tvIntroHTML(it) {
+    var ls = introLines(it), i = Math.max(0, Math.min(TVN.i, ls.length - 1)), L = ls[i] || { text: '', show: '' }, f = introFacts(it);
+    var steps = NAR.phoneSteps(it.game), stepsHTML = '<ol class="nar-steps">' + steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>';
+    var show = TVN.done ? 'end' : L.show, gn = gameNumber(it), say, panel = '';
+    if (show === 'end') { say = stepsHTML + '<p class="nar-wait">Waiting for the host to begin.</p>'; panel = '<div class="tv-sub">How you score</div>' + scoreTable(f.rows, 'nar-score'); }
+    else {
+      say = (show === 'title' ? '<div class="nar-big">' + esc(it.title) + '</div>' : '') + '<p class="nar-line" data-i="' + i + '">' + esc(L.text) + '</p>';
+      if (show === 'steps') panel = '<div class="tv-sub">How to play</div>' + stepsHTML;
+      if (show === 'score') panel = '<div class="tv-sub">How you score</div>' + scoreTable(f.rows, 'nar-score');
+    }
+    var pips = ls.map(function (x, j) { return '<i class="' + (TVN.done || j < i ? 'done' : j === i ? 'on' : '') + '"></i>'; }).join('');
+    return '<div class="nar nar-' + (show || 'plain') + '">' + tvHead('How to play' + (gn ? ' · ' + gn : ''), esc(it.title)) +
+      '<div class="nar-stage' + (panel ? ' has-panel' : '') + '"><div class="nar-say">' + say + '</div>' + (panel ? '<aside class="nar-panel">' + panel + '</aside>' : '') + '</div>' +
+      '<div class="nar-foot"><div class="nar-pips">' + pips + '</div>' + (NAR.prefs().sound !== 'off' && NAR.isBlocked() ? '<span class="nar-hint">Click the screen once to let the narrator speak</span>' : '') + '</div></div>';
+  }
+  function gameNumber(it) {
+    var gs = items().filter(function (x) { return x.type === 'game' && x.enabled !== false; });
+    var i = gs.findIndex(function (x) { return x.key === it.key; });
+    return i < 0 ? '' : 'Game ' + (i + 1) + ' of ' + gs.length;
+  }
+  function scoreTable(rows, cls) {
+    return '<table class="' + cls + '">' + (rows || []).map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td>' + esc(r[1]) + '</td></tr>'; }).join('') + '</table>';
+  }
+
   function startNight() { var k = firstKey(); if (!k) { flash('Turn on at least one game in the Lineup tab.'); return; } goTo(k); }
   function next() { var k = nextKey(NS.key); if (k) goTo(k); else enq(function () { return db.doc('night/state').set({ mode: 'end' }); }); }
   function endGame() { if (!NS.key) return; var st = Object.assign({}, NS, { phase: 'done' }); enq(function () { return db.doc('night/state').set(clean(st)); }); }
@@ -167,7 +216,7 @@
   }
 
   /* ---------- player screens ---------- */
-  var SCREENS = ['join', 'lobby', 'between', 'story', 'end'];
+  var SCREENS = ['join', 'lobby', 'intro', 'between', 'story', 'end'];
   function showScreen(w) {
     SCREENS.forEach(function (s) { $('#pv-' + s).hidden = s !== w; });
     $('#game-player').hidden = w !== 'game';
@@ -202,9 +251,14 @@
     var which = 'lobby', it = curItem();
     if (NS.mode === 'end') which = 'end';
     else if (it && it.type === 'story') which = 'story';
-    else if (it && it.type === 'game') which = NS.phase === 'running' && RUN ? 'game' : 'between';
+    else if (it && it.type === 'game') which = NS.phase === 'intro' ? 'intro' : NS.phase === 'running' && RUN ? 'game' : 'between';
     if (which === 'lobby') {
       $('#pv-lobby').innerHTML = '<div class="card"><h2>You\'re in</h2><p>Waiting for the host to start the night. Keep this screen open.</p><div class="names">' + PL.map(function (p) { return '<span>' + esc(p.name) + '</span>'; }).join('') + '</div></div>';
+    } else if (which === 'intro') {
+      var steps = NAR ? NAR.phoneSteps(it.game) : [], ih = '<div class="card nar-phone"><div class="h3" style="margin-top:0">How to play</div><h2>' + esc(it.title) + '</h2>' +
+        (steps.length ? '<ol>' + steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') +
+        '<div class="h3">How you score</div>' + scoreTable(introFacts(it).rows, 'nar-score') + '<p class="hint">Watch the TV. The game starts soon.</p></div>';
+      if ($('#pv-intro').dataset.html !== ih) { $('#pv-intro').innerHTML = ih; $('#pv-intro').dataset.html = ih; }
     } else if (which === 'between') {
       var map = (SC.games && SC.games[NS.run]) || {};
       $('#pv-between').innerHTML = '<div class="card"><div class="h3" style="margin-top:0">Game complete</div><h2>' + esc(it.title) + '</h2>' + standingsHTML(map, 0, myId) + '</div><div class="card"><h2>Overall</h2>' + standingsHTML(null, 0, myId) + '</div>';
@@ -229,7 +283,14 @@
     } else {
       var nk = nextKey(NS.key), nt = nk ? itemByKey(nk).title : null;
       var nextLabel = nk ? 'Next: ' + esc(nt) : 'End the night';
-      if (it && it.type === 'game' && NS.phase === 'running') {
+      if (it && it.type === 'game' && NS.phase === 'intro') {
+        status = esc(it.title) + ' · narrated intro';
+        btns = '<button class="btn" data-act="intro-start">Start the game</button><button class="btn ghost" data-act="intro-replay">Replay intro</button><button class="btn ghost" data-act="next">Skip. ' + nextLabel + '</button>';
+        var ls = introLines(it);
+        btns += '<details class="nar-lines"' + (narOpen ? ' open' : '') + '><summary>Intro lines · play from any line</summary><ol>' + ls.map(function (L, i) {
+          return '<li><button class="btn ghost sm" data-act="intro-from" data-i="' + i + '" aria-label="Play from line ' + (i + 1) + '">▶</button><span>' + esc(L.text) + '</span></li>';
+        }).join('') + '</ol><p class="hint">The TV plays the intro. Recordings, voice and a preview of every line: <a href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">narrator page</a>.</p></details>';
+      } else if (it && it.type === 'game' && NS.phase === 'running') {
         status = esc(it.title) + ' · in progress';
         btns = '<button class="btn ghost" data-act="end-game">End this game now</button><button class="btn ghost" data-act="next">Skip. ' + nextLabel + '</button>';
       } else {
@@ -268,7 +329,8 @@
         body = '<textarea id="t-' + esc(it.key) + '" data-item="' + esc(it.key) + '" data-field="text" data-core="1" placeholder="What the room reads on screen">' + esc(it.text || '') + '</textarea>';
       }
       return '<div class="itm' + (off ? ' off' : '') + '"><div class="head"><input type="text" maxlength="40" value="' + esc(it.title) + '" data-item="' + esc(it.key) + '" data-field="title" data-core="1" aria-label="Title"><span class="tag">' + (it.type === 'story' ? 'STORY' : 'GAME') + '</span></div>' +
-        '<div class="row" style="margin-top:8px"><label class="check" style="margin:0"><input type="checkbox" data-act="toggle" data-key="' + esc(it.key) + '"' + (off ? '' : ' checked') + '> On tonight</label><span style="flex:1"></span>' +
+        '<div class="row" style="margin-top:8px"><label class="check" style="margin:0"><input type="checkbox" data-act="toggle" data-key="' + esc(it.key) + '"' + (off ? '' : ' checked') + '> On tonight</label>' +
+        (it.type === 'game' && NAR && NAR.has(it.game) ? '<label class="check" style="margin:0"><input type="checkbox" data-act="toggle-intro" data-key="' + esc(it.key) + '"' + (it.intro === false ? '' : ' checked') + '> Narrated intro</label>' : '') + '<span style="flex:1"></span>' +
         '<button class="btn ghost sm" data-act="up" data-key="' + esc(it.key) + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="Move up">↑</button><button class="btn ghost sm" data-act="down" data-key="' + esc(it.key) + '"' + (i === n - 1 ? ' disabled' : '') + ' aria-label="Move down">↓</button><button class="btn ghost sm" data-act="del" data-key="' + esc(it.key) + '" aria-label="Remove">✕</button></div>' + body + '</div>';
     }).join('') || '<p class="hint">Nothing in the lineup yet.</p>';
     var opts = Object.keys(HOB.games).map(function (id) { return '<option value="' + esc(id) + '">' + esc(HOB.games[id].name) + '</option>'; }).join('');
@@ -296,6 +358,7 @@
     var img = ''; try { img = qrDataUrl(6); } catch (e) { }
     $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show QR on screen</button><a class="btn sm ghost" href="' + esc(tvUrl()) + '" target="_blank" rel="noopener">Open TV screen</a></div></div></div><p class="hint">Open the TV screen link on the computer connected to the TV. It follows the night on its own and has no controls. Host from a second device by opening the join link with &amp;host=1 added.</p></div>' +
       '<div class="card"><h2>Guest list and photo booth</h2><p>Load the guest list with a default photo each, then take everyone\'s photo as they arrive. Guests on the list tap their name to join.</p><div class="row"><a class="btn sm" href="booth.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the photo booth</a></div></div>' +
+      '<div class="card"><h2>Narrator</h2><p>Every game opens with a narrated intro on the TV. Read and hear each line with tonight\'s settings, pick the voice, and check which lines have recordings.</p><div class="row"><a class="btn sm" href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the narrator</a></div></div>' +
       '<div class="card"><h2>Leaderboard</h2><p>Everyone\'s ' + CURRENCY + ' across the night, live. Open it on the TV, and on your phone with host controls to run the final reveal.</p><div class="row"><a class="btn sm" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open on TV</a><a class="btn sm ghost" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '&amp;host=1" target="_blank" rel="noopener">Open with host controls</a></div></div>';
   }
   function copyLink() {
@@ -311,6 +374,9 @@
     if (a === 'start-night') startNight();
     else if (a === 'next') next();
     else if (a === 'end-game') endGame();
+    else if (a === 'intro-start') introStart();
+    else if (a === 'intro-replay') introPlay(0);
+    else if (a === 'intro-from') introPlay(+b.dataset.i || 0);
     else if (a === 'back-lobby') backToLobby();
     else if (a === 'jump') goTo(key);
     else if (a === 'up' || a === 'down') editPlan(function (p) { var i = p.items.findIndex(function (x) { return x.key === key; }), j = a === 'up' ? i - 1 : i + 1; if (i < 0 || j < 0 || j >= p.items.length) return; var t = p.items[i]; p.items[i] = p.items[j]; p.items[j] = t; });
@@ -331,6 +397,7 @@
   }
   function onLineupChange(e) {
     var t = e.target;
+    if (t.dataset.act === 'toggle-intro') { editPlan(function (p) { var it = p.items.find(function (x) { return x.key === t.dataset.key; }); if (it) it.intro = t.checked; }); return; }
     if (t.dataset.act === 'toggle') { editPlan(function (p) { var it = p.items.find(function (x) { return x.key === t.dataset.key; }); if (it) it.enabled = t.checked; }); return; }
     if (!t.dataset.item || !t.dataset.field) return;
     editPlan(function (p) {
@@ -368,6 +435,8 @@
     if (!gotState) h = tvHead('', 'Connecting…');
     else if (NS.mode === 'end') {
       h = tvHead('', 'Final standings') + '<div class="tv-final"><p class="tv-note">' + CURRENCY + ' earned across the night.</p>' + tvStandingsHTML(null, 10) + '</div>';
+    } else if (it && it.type === 'game' && NS.phase === 'intro' && NAR) {
+      h = tvIntroHTML(it);
     } else if (it && it.type === 'story') {
       h = tvHead('Interlude', esc(it.title)) + '<div class="tv-story pre">' + esc(it.text || '') + '</div>';
     } else if (it && it.type === 'game') {
@@ -378,7 +447,7 @@
       h = tvHead('', 'Scan to join') + '<div class="tv-lobby"><div class="tv-qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '<div class="tv-code">' + esc(ROOM) + '</div><div class="tv-url">' + esc(joinUrl().replace(/^https?:\/\//, '')) + '</div></div>' +
         '<div class="tv-side"><div class="tv-sub">' + PL.length + ' at the table</div><div class="tv-names">' + (PL.map(function (p) { return '<span>' + esc(p.name) + '</span>'; }).join('') || '<em>Waiting for players</em>') + '</div></div></div>';
     }
-    el.innerHTML = h;
+    if (el._h !== h) { el.innerHTML = h; el._h = h; }
   }
 
   /* ---------- render loop ---------- */
@@ -442,7 +511,7 @@
       $('#tv').hidden = false;
       var wake = function () { try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(function () { }); } catch (e) { } };
       wake(); document.addEventListener('visibilitychange', function () { if (!document.hidden) wake(); });
-      $('#tv').addEventListener('click', function () { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { } });
+      $('#tv').addEventListener('click', function () { sched(); setTimeout(sched, 300); try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { } });
     } else try {
       myId = localStorage.getItem('mp-id');
       if (!myId) { myId = 'p' + Math.random().toString(36).slice(2, 10) + _dn().toString(36); localStorage.setItem('mp-id', myId); }
@@ -462,6 +531,7 @@
       buildPlayersTab(); renderInvite();
       $('#hv').addEventListener('click', onHostClick);
       $('#sub-lineup').addEventListener('change', onLineupChange);
+      $('#h-night').addEventListener('toggle', function (e) { if (e.target.classList && e.target.classList.contains('nar-lines')) narOpen = e.target.open; }, true);
       $('#sub-lineup').addEventListener('toggle', function (e) { var d = e.target; if (d.tagName === 'DETAILS') { if (d.open) OPEN.add(d.dataset.key); else OPEN.delete(d.dataset.key); } }, true);
       $('#tabs').hidden = false; setTab('host');
       try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(function () { }); } catch (e) { }
@@ -469,7 +539,7 @@
 
     var err = function (e) { flash('Lost connection to the game (' + ((e && e.code) || 'error') + ').'); };
     var slow = setTimeout(function () { if (!gotState) flash('Still trying to reach the game…'); }, 10000);
-    db.doc('night/state').onSnapshot(function (s) { gotState = true; clearTimeout(slow); NS = s.exists ? s.data() : { mode: 'lobby' }; syncRun(); sched(); }, err);
+    db.doc('night/state').onSnapshot(function (s) { gotState = true; clearTimeout(slow); NS = s.exists ? s.data() : { mode: 'lobby' }; syncRun(); tvIntroSync(); sched(); }, err);
     db.doc('night/plan').onSnapshot(function (s) {
       PLAN = s.exists ? s.data() : null;
       if (RUN) {

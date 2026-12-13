@@ -17,7 +17,7 @@ Devil's Plan meets Jackbox Party. A static web app (no build step) hosted on Ver
 - `firebase-config.js`: public web config. `database.rules.json`: open rules (private party only).
 
 ## Data under `rooms/CODE/`
-`night/plan` (items may have `intro:false`), `night/state` (`phase:'intro'` with `intro:{n, from}` plays the narrated intro on the TV before `phase:'running'`), `night/scores`, `night/reveal`, `players/{id}` (`expected:true` = on the guest list, not joined; filter these out of play), `photos/{id}` (`{url, kind:'default'|'booth', at}`), `games/{runId}/...`.
+`night/plan` (items may have `intro:false`), `night/state` (`phase:'intro'` with `intro:{n, from}` plays the narrated intro on the TV before `phase:'running'`), `night/scores` (`runs/{id}` carry `key` (lineup item) and `done`; a replay moves the earlier run to `replaced/`), `night/reveal`, `players/{id}` (`expected:true` = on the guest list, not joined; filter these out of play), `photos/{id}` (`{url, kind:'default'|'booth', at}`), `games/{runId}/...`.
 
 Style: leaderboard.html and booth.html use the VCT-inspired look (`html.vct` in styles.css). The whole app (host, phones, `?tv=1`, games) uses the same look: tokens in `:root`, overrides at the end of styles.css.
 
@@ -30,5 +30,5 @@ Style: leaderboard.html and booth.html use the VCT-inspired look (`html.vct` in 
 ## Testing
 - `node --check` each script.
 - Pure logic: `node -e "require('./games/memory-poker.js')"`.
-- Unit tests: `node --test tests/*.test.js`. Leaderboard end to end: `node tests/e2e-leaderboard.js`. Guest photos on every screen: `node tests/e2e-photos.js`. Intros end to end: `node tests/e2e-intro.js`. A whole night on the TV (round standings in all five games, overall board, final reveal): `node tests/e2e-tv-standings.js` (about 4 minutes).
+- Unit tests: `node --test tests/*.test.js`. Leaderboard end to end: `node tests/e2e-leaderboard.js`. Guest photos on every screen: `node tests/e2e-photos.js`. Host back/restart: `node tests/e2e-back.js`. Intros end to end: `node tests/e2e-intro.js`. A whole night on the TV (round standings in all five games, overall board, final reveal): `node tests/e2e-tv-standings.js` (about 4 minutes).
 - End to end: serve the folder, stub `firebase` with an in-memory shim, drive host and players in separate Playwright contexts.

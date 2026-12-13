@@ -61,12 +61,20 @@
   function writePlan(p) { PLAN = p; var c = clean(p); enq(function () { return db.doc('night/plan').set(c); }); sched(); }
   function editPlan(fn) { var p = clean(plan()); p.items = p.items || []; fn(p); writePlan(p); }
 
+  /* goTo starts an item fresh. A game gets a new run; earlier runs of the same lineup item are set aside
+     (night/scores/replaced), so replaying a game replaces its tickets instead of adding to them. Host adjustments stay. */
   function goTo(key) {
     var it = itemByKey(key); if (!it) return;
     var st = { mode: 'play', key: key, phase: 'running' };
     if (it.type === 'game') st.run = 'r' + rid();
     if (introOn(it)) { st.phase = 'intro'; st.intro = { n: rid(), from: 0 }; }
     enq(function () { return (PLAN ? Promise.resolve() : db.doc('night/plan').set(clean(plan()))).then(function () { return db.doc('night/state').set(st); }); });
+    if (st.run) startRun(it, st.run);
+  }
+  function startRun(it, run) {
+    dropRuns(it.key);
+    var R = Object.assign({}, SC.runs || {}); R[run] = { title: it.title || (HOB.games[it.game] || {}).name || 'Game', key: it.key, at: now() };
+    SC = Object.assign({}, SC, { runs: R }); writeScores();
   }
   /* ---------- narrated intros (core/narrator.js, narration/scripts.js) ---------- */
   var NAR = window.HOBNarrator || null;
@@ -117,8 +125,85 @@
   }
 
   function startNight() { var k = firstKey(); if (!k) { flash('Turn on at least one game in the Lineup tab.'); return; } goTo(k); }
-  function next() { var k = nextKey(NS.key); if (k) goTo(k); else enq(function () { return db.doc('night/state').set({ mode: 'end' }); }); }
-  function endGame() { if (!NS.key) return; var st = Object.assign({}, NS, { phase: 'done' }); enq(function () { return db.doc('night/state').set(clean(st)); }); }
+  function next() { var k = nextKey(NS.key); if (k) visit(k); else enq(function () { return db.doc('night/state').set({ mode: 'end' }); }); }
+  function endGame() {
+    if (!NS.key) return;
+    var st = Object.assign({}, NS, { phase: 'done' });
+    if (NS.run) {
+      var it = itemByKey(NS.key) || {}, R = Object.assign({}, SC.runs || {});
+      R[NS.run] = Object.assign({ title: it.title || 'Game', key: NS.key, at: now() }, R[NS.run] || {}, { done: true });
+      SC = Object.assign({}, SC, { runs: R }); writeScores();
+    }
+    enq(function () { return db.doc('night/state').set(clean(st)); }); }
+  /* ---------- going back ---------- */
+  function prevKey(from) {
+    var its = items(), i = from ? its.findIndex(function (x) { return x.key === from; }) : its.length;
+    for (var j = i - 1; j >= 0; j--) if (its[j].enabled !== false) return its[j].key;
+    return null;
+  }
+  function lastKey() { return prevKey(null); }
+  function runsOf(key) {
+    var R = SC.runs || {};
+    return Object.keys(R).filter(function (r) { return R[r] && R[r].key === key; }).sort(function (a, b) { return (R[a].at || 0) - (R[b].at || 0) || (a < b ? -1 : 1); });
+  }
+  function finishedRun(key) { var rs = runsOf(key).filter(function (r) { return SC.runs[r].done; }); return rs.length ? rs[rs.length - 1] : null; }
+  // Sets aside runs of a lineup item (all of them, or those `which` picks): their tickets stop counting but are kept under replaced/.
+  function dropRuns(key, which) {
+    var rs = runsOf(key).filter(function (r) { return !which || which(SC.runs[r], r); });
+    if (!rs.length) return false;
+    var G = Object.assign({}, SC.games || {}), R = Object.assign({}, SC.runs || {}), X = Object.assign({}, SC.replaced || {}), t = now();
+    rs.forEach(function (r) { X[r] = Object.assign({}, R[r], { scores: G[r] || null, setAside: t }); delete G[r]; delete R[r]; });
+    SC = Object.assign({}, SC, { games: G, runs: R, replaced: X }); writeScores(); sched();
+    return true;
+  }
+  // Moves to an item without replaying it: a game that already finished shows its results again.
+  function visit(key) {
+    var it = itemByKey(key); if (!it) return;
+    var fr = it.type === 'game' ? finishedRun(key) : null;
+    if (!fr) { goTo(key); return; }
+    dropRuns(key, function (x, r) { return r !== fr; }); // a half-played later attempt no longer counts
+    var st = { mode: 'play', key: key, phase: 'done', run: fr };
+    enq(function () { return db.doc('night/state').set(st); });
+  }
+  function back() {
+    var k = NS.mode === 'end' ? lastKey() : NS.mode === 'play' ? prevKey(NS.key) : null;
+    if (!k) return;
+    var cur = curItem();
+    // leaving a game that hasn't finished: whatever it paid so far is set aside
+    if (cur && cur.type === 'game' && NS.phase !== 'done') dropRuns(cur.key, function (x) { return !x.done; });
+    visit(k);
+  }
+  function restart() { if (NS.mode === 'play' && NS.key) goTo(NS.key); }
+  /* Two-tap confirm for host buttons marked data-confirm: the first tap arms it for 4 seconds. */
+  var ARM = null;
+  function armed(b) { return ARM && ARM.id === b.dataset.act + '|' + (b.dataset.key || '') && _dn() < ARM.until; }
+  function arm(b) { ARM = { id: b.dataset.act + '|' + (b.dataset.key || ''), until: _dn() + 4000 }; sched(); setTimeout(sched, 4100); }
+  function confirmBtn(act, label, warn) {
+    var on = ARM && ARM.id === act + '|' && _dn() < ARM.until;
+    return '<button class="btn' + (on ? '' : ' ghost') + '" data-act="' + act + '" data-confirm="1">' + (on ? 'Tap again: ' + label.replace(/^← /, '') : label) + '</button>' + (on ? '<p class="hint confirm-note">' + warn + '</p>' : '');
+  }
+  // "Run now" in the night's lineup. On a game that already paid out it replays it, so it asks first.
+  function jumpBtn(i) {
+    if (!(i.type === 'game' && finishedRun(i.key))) return '<button class="btn ghost sm" data-act="jump" data-key="' + esc(i.key) + '">Run now</button>';
+    var on = ARM && ARM.id === 'jump|' + i.key && _dn() < ARM.until;
+    return '<button class="btn sm' + (on ? '' : ' ghost') + '" data-act="jump" data-key="' + esc(i.key) + '" data-confirm="1"' + (on ? ' title="Its earlier tickets are taken back"' : '') + '>' + (on ? 'Tap again: replay, tickets reset' : 'Play again') + '</button>';
+  }
+  function recoveryHTML(it) {
+    var out = '', pk = NS.mode === 'end' ? lastKey() : prevKey(NS.key), pit = pk ? itemByKey(pk) : null;
+    if (NS.mode === 'play' && it && it.type === 'game') {
+      var live = NS.phase !== 'done';
+      out += confirmBtn('restart', live ? 'Restart this game' : 'Replay ' + esc(it.title),
+        esc(it.title) + ' starts over from the beginning. Tickets from ' + (live ? 'this attempt' : 'when it was played') + ' are taken back and it pays out again when it ends. Host adjustments stay.');
+    }
+    if (pit) {
+      var cur = it && it.type === 'game' && NS.mode === 'play' && NS.phase !== 'done';
+      var pf = pit.type === 'game' && finishedRun(pk);
+      out += confirmBtn('back', '← Back: ' + esc(pit.title),
+        (cur ? esc(it.title) + ' stops and the tickets it paid so far are taken back. ' : '') +
+        (pit.type === 'story' ? 'The room sees ' + esc(pit.title) + ' again.' : pf ? 'Everyone sees the ' + esc(pit.title) + ' results again. Its tickets stay. Replay it from there if needed.' : esc(pit.title) + ' never finished, so it starts fresh.'));
+    }
+    return out ? '<div class="row recover" style="margin-top:8px">' + out + '</div>' : '';
+  }
   function backToLobby() { enq(function () { return db.doc('night/state').set({ mode: 'lobby' }); }); }
   function resetNight() {
     SC = { games: {}, runs: {}, adj: {} };
@@ -135,8 +220,8 @@
   }
   function totals() { var m = {}; PL.forEach(function (p) { m[p.id] = total(p.id); }); return m; }
   function writeScores() { var c = clean(SC); enq(function () { return db.doc('night/scores').set(c); }); }
-  function setGameScores(run, title, map) {
-    SC = Object.assign({}, SC, { games: Object.assign({}, SC.games || {}, (function () { var o = {}; o[run] = map; return o; })()), runs: Object.assign({}, SC.runs || {}, (function () { var o = {}; o[run] = { title: title }; return o; })()) });
+  function setGameScores(run, title, map, key) {
+    SC = Object.assign({}, SC, { games: Object.assign({}, SC.games || {}, (function () { var o = {}; o[run] = map; return o; })()), runs: Object.assign({}, SC.runs || {}, (function () { var o = {}; o[run] = Object.assign({ key: key, at: now() }, (SC.runs || {})[run] || {}, { title: title }); return o; })()) });
     writeScores(); sched();
   }
   function adjust(id, d) {
@@ -276,7 +361,7 @@
       tvAfter: tvAfter,
       standingsCard: gameStandingsCard,
       onTotals: function (cb) { RUN && RUN.totalsCbs.push(cb); },
-      setScores: function (map) { if (isHost) setGameScores(run, title, map); },
+      setScores: function (map) { if (isHost && NS.run === run) setGameScores(run, title, map, key); },
       finish: function () { if (isHost) endGame(); },
       interval: function (fn, ms) { var t = setInterval(fn, ms); RUN && RUN.timers.push(t); return t; }
     };
@@ -381,9 +466,10 @@
     }
     var list = its.map(function (i) {
       var cur = NS.mode === 'play' && NS.key === i.key;
-      return '<li><div><div class="who">' + esc(i.title) + '<span class="tag">' + (i.type === 'story' ? 'STORY' : 'GAME') + '</span>' + (i.enabled === false ? '<span class="tag">OFF</span>' : '') + (cur ? '<span class="tag">NOW</span>' : '') + '</div></div><div class="adj">' + (cur ? '' : '<button class="btn ghost sm" data-act="jump" data-key="' + esc(i.key) + '">Run now</button>') + '</div></li>';
+      return '<li><div><div class="who">' + esc(i.title) + '<span class="tag">' + (i.type === 'story' ? 'STORY' : 'GAME') + '</span>' + (i.enabled === false ? '<span class="tag">OFF</span>' : '') + (cur ? '<span class="tag">NOW</span>' : '') + '</div></div><div class="adj">' + (cur ? '' : jumpBtn(i)) + '</div></li>';
     }).join('');
     $('#h-night').innerHTML = '<div class="timerhead"><span class="lab">' + status + '</span></div><div class="stat" style="margin:8px 0 14px"><div><b>' + PL.length + '</b> <span>at the table</span></div><div><b>' + enabled + '</b> <span>items on tonight</span></div></div><div class="row">' + btns + '</div>' +
+      recoveryHTML(it) +
       (its.length ? '<div class="h3">Lineup. Tap Run now to change course.</div><ul class="plist">' + list + '</ul>' : '');
     $('#game-host').hidden = !(RUN && isHost && NS.phase === 'running');
   }
@@ -452,6 +538,7 @@
   function onHostClick(e) {
     var b = e.target.closest('[data-act]'); if (!b || b.closest('#game-host')) return; // game buttons belong to the game
     var a = b.dataset.act, key = b.dataset.key;
+    if (b.dataset.confirm) { if (!armed(b)) { arm(b); return; } ARM = null; sched(); }
     if (a === 'start-night') startNight();
     else if (a === 'next') next();
     else if (a === 'rv-start' || a === 'rv-next' || a === 'rv-end') {
@@ -463,6 +550,8 @@
     else if (a === 'intro-replay') introPlay(0);
     else if (a === 'intro-from') introPlay(+b.dataset.i || 0);
     else if (a === 'back-lobby') backToLobby();
+    else if (a === 'back') back();
+    else if (a === 'restart') restart();
     else if (a === 'jump') goTo(key);
     else if (a === 'up' || a === 'down') editPlan(function (p) { var i = p.items.findIndex(function (x) { return x.key === key; }), j = a === 'up' ? i - 1 : i + 1; if (i < 0 || j < 0 || j >= p.items.length) return; var t = p.items[i]; p.items[i] = p.items[j]; p.items[j] = t; });
     else if (a === 'del') editPlan(function (p) { p.items = p.items.filter(function (x) { return x.key !== key; }); });

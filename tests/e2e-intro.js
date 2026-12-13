@@ -97,6 +97,13 @@ function wav(sec) {
   await phone.waitForSelector('#game-player:not([hidden])');
   await host.waitForSelector('[data-act=start]');
 
+  // restarting the game plays its intro again; Start the game skips it
+  await host.click('#h-night [data-act=restart]'); await host.waitForTimeout(100); await host.click('#h-night [data-act=restart]');
+  await host.waitForSelector('[data-act=intro-start]');
+  await tvp.waitForSelector('.nar .nar-big'); if (!(await tvp.isVisible('.nar'))) fail('no intro after restart');
+  await host.click('[data-act=intro-start]'); await host.waitForSelector('[data-act=start]');
+  await tvp.waitForSelector('#tv-game:not([hidden])');
+
   // next game has its intro off, so it starts at once
   await host.click('[data-act=next]');
   await host.waitForSelector('#h-night .lab >> text=House Spy · in progress');

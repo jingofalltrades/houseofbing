@@ -1,11 +1,13 @@
 /* Memory Poker. Game module for The House of Bing.
    Memorize a grid of cards, then pick two lettered card backs to add to the shared cards.
-   Best five-card hand wins. Scoring is automatic and settings are host-adjustable. */
+   Points = the hand you made (handPoints, by hand type) + a bonus for your place in the round (placements).
+   The gaps between hand types are bigger than the place bonus, so a better hand type always scores more.
+   Scoring is automatic and settings are host-adjustable. */
 (function () {
   'use strict';
   var LET = 'ABCDEFGHIJKLMNOP', RANKS = '23456789TJQKA', SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
   var HAND = ['High card', 'One pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'];
-  var DEFAULTS = { cardCount: 8, memorizeSec: 20, pickSec: 30, rounds: 3, placements: '10,8,6,5,4,3,2,1', participation: 1, noPick: 0, perfect: 2, lettersEarly: false };
+  var DEFAULTS = { cardCount: 8, memorizeSec: 20, pickSec: 30, rounds: 3, handPoints: '0,2,4,6,8,10,12,15,20', placements: '1', participation: 0, noPick: 0, perfect: 1, lettersEarly: false };
 
   /* ---------- poker and scoring (pure) ---------- */
   function parse(c) { return { r: RANKS.indexOf(c[0]) + 2, s: c[1] }; }
@@ -44,10 +46,30 @@
     a = a.filter(isFinite);
     return a.length ? a : DEFAULTS.placements.split(',').map(Number);
   }
+  /* Points per hand type, High card .. Straight flush (9 values). Missing values repeat the last one. */
+  function parseHandPoints(p) {
+    var a = Array.isArray(p) ? p.map(Number) : String(p == null ? '' : p).split(/[\s,]+/).filter(Boolean).map(Number);
+    a = a.filter(isFinite);
+    if (!a.length) a = DEFAULTS.handPoints.split(',').map(Number);
+    while (a.length < HAND.length) a.push(a[a.length - 1]);
+    return a.slice(0, HAND.length);
+  }
+  function handClass(r) {
+    if (r.cls != null) return +r.cls;
+    var i = r.hand === 'Royal flush' ? 8 : HAND.indexOf(r.hand);
+    return i < 0 ? null : i;
+  }
   function ptsFor(r, c) {
     if (r.rank == null) return +c.noPick || 0;
-    var pl = parsePlacements(c.placements);
-    return (r.rank <= pl.length ? pl[r.rank - 1] : (+c.participation || 0)) + (r.perfect ? (+c.perfect || 0) : 0);
+    var pl = parsePlacements(c.placements), hp = parseHandPoints(c.handPoints), k = handClass(r);
+    return (k == null ? 0 : hp[k]) + (r.rank <= pl.length ? pl[r.rank - 1] : (+c.participation || 0)) + (r.perfect ? (+c.perfect || 0) : 0);
+  }
+  /* Standings from a map of id -> points: [{id, name, pts, rank}], ties share a rank. */
+  function standings(players, tot) {
+    var st = players.map(function (p) { return { id: p.id, name: p.name || 'Player', pts: tot[p.id] || 0 }; })
+      .sort(function (a, b) { return b.pts - a.pts || String(a.name).localeCompare(String(b.name)); });
+    st.forEach(function (p, i) { p.rank = i && st[i - 1].pts === p.pts ? st[i - 1].rank : i + 1; });
+    return st;
   }
   function computeRound(key, picks, players, c) {
     var comm = key.community.map(parse);
@@ -65,7 +87,7 @@
     scored.forEach(function (r, i) { r.rank = i && cmp(scored[i - 1].sc, r.sc) === 0 ? scored[i - 1].rank : i + 1; });
     var out = rows.map(function (r) {
       var o = {
-        id: r.id, name: r.name || 'Player', letters: r.letters || [], rank: r.sc ? r.rank : null, hand: r.sc ? handName(r.sc) : 'No pick',
+        id: r.id, name: r.name || 'Player', letters: r.letters || [], rank: r.sc ? r.rank : null, hand: r.sc ? handName(r.sc) : 'No pick', cls: r.sc ? r.sc[0] : null,
         perfect: !!(r.sc && cmp(r.sc, best.sc) === 0), hold: r.letters ? r.letters.map(function (l) { return key.cards[LET.indexOf(l)]; }) : []
       };
       o.pts = ptsFor(o, c); return o;
@@ -85,7 +107,7 @@
     return bi.map(function (i) { return LET[i]; });
   }
 
-  if (typeof module !== 'undefined') module.exports = { ev: ev, cmp: cmp, handName: handName, computeRound: computeRound, ptsFor: ptsFor, parsePlacements: parsePlacements, bestPossible: bestPossible, botPick: botPick, newDeck: newDeck, DEFAULTS: DEFAULTS };
+  if (typeof module !== 'undefined') module.exports = { ev: ev, cmp: cmp, handName: handName, computeRound: computeRound, ptsFor: ptsFor, parsePlacements: parsePlacements, parseHandPoints: parseHandPoints, standings: standings, bestPossible: bestPossible, botPick: botPick, newDeck: newDeck, DEFAULTS: DEFAULTS };
   if (typeof window === 'undefined' || !window.HOB) return;
 
   /* ---------- the game ---------- */
@@ -100,8 +122,9 @@
       { key: 'memorizeSec', label: 'Memorize seconds', type: 'number', min: 3, max: 120 },
       { key: 'pickSec', label: 'Pick seconds', type: 'number', min: 5, max: 180 },
       { key: 'rounds', label: 'Rounds', type: 'number', min: 1, max: 20 },
-      { key: 'placements', label: 'Points by place (comma separated)', type: 'text' },
-      { key: 'participation', label: 'Points for a scored hand below the list', type: 'number', min: -99, max: 99 },
+      { key: 'handPoints', label: 'Points by hand: high card, pair, two pair, trips, straight, flush, full house, quads, straight flush', type: 'text' },
+      { key: 'placements', label: 'Bonus by place in the round (comma separated)', type: 'text' },
+      { key: 'participation', label: 'Place bonus below that list', type: 'number', min: -99, max: 99 },
       { key: 'noPick', label: 'Points for no pick', type: 'number', min: -99, max: 99 },
       { key: 'perfect', label: 'Bonus for the best possible pair', type: 'number', min: -99, max: 99 },
       { key: 'lettersEarly', label: 'Show letters while memorizing', type: 'checkbox' }
@@ -115,7 +138,7 @@
         var s = ctx.settings(), n = function (v, d, lo, hi) { v = parseInt(v, 10); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
         return {
           cardCount: n(s.cardCount, 8, 4, 16), memorizeSec: n(s.memorizeSec, 20, 3, 120), pickSec: n(s.pickSec, 30, 5, 180), rounds: n(s.rounds, 3, 1, 20),
-          placements: parsePlacements(s.placements), participation: +s.participation || 0, noPick: +s.noPick || 0, perfect: +s.perfect || 0, lettersEarly: !!s.lettersEarly
+          handPoints: parseHandPoints(s.handPoints), placements: parsePlacements(s.placements), participation: +s.participation || 0, noPick: +s.noPick || 0, perfect: +s.perfect || 0, lettersEarly: !!s.lettersEarly
         };
       }
       var timeLeft = function () { return S.endsAt ? Math.max(0, Math.ceil((S.endsAt - now()) / 1000)) : 0; };
@@ -255,9 +278,25 @@
             h += '<p>Best available from the grid: ' + esc(RES.best.hand) + ' with ' + esc(bestL.join(' + ')) + '.</p><div class="h3">The grid</div><div class="table"><div class="cards">' +
               RES.cards.map(function (cd, i) { return faceHTML(cd, LET[i], (mineL.indexOf(LET[i]) >= 0 ? 'mine ' : '') + (bestL.indexOf(LET[i]) >= 0 ? 'best' : '') + (mineL.indexOf(LET[i]) < 0 && bestL.indexOf(LET[i]) < 0 ? ' dim' : '')); }).join('') + '</div></div>' +
               '<p class="hint" style="margin-top:8px">Red ring: your picks. Blue ring: the best pair.</p></div>';
+            h += phoneStandings();
           }
         }
         el.innerHTML = h;
+      }
+
+      /* Where every player stands in this game after the latest round, plus their place tonight. */
+      function phoneStandings() {
+        var pl = ctx.players(), gt = gameTotals(), st = standings(pl, gt), nt = standings(pl, ctx.totals());
+        var me = st.find(function (p) { return p.id === myId; }), meN = nt.find(function (p) { return p.id === myId; }), gain = {};
+        if (RES) RES.rows.forEach(function (r) { gain[r.id] = r.pts; });
+        var h = '<div class="card"><div class="h3" style="margin-top:0">Standings after round ' + S.round + '</div>';
+        if (me) h += '<div class="res"><span class="rank">#' + me.rank + '</span><span>of ' + st.length + ' in Memory Poker · ' + me.pts + ' ' + esc(cur) + '</span></div>' +
+          (meN && (meN.pts !== me.pts || meN.rank !== me.rank) ? '<p class="hint" style="margin:4px 0 10px">Tonight overall: #' + meN.rank + ' of ' + nt.length + ' with ' + meN.pts + ' ' + esc(cur) + '.</p>' : '');
+        h += '<ul class="lb">' + st.map(function (p) {
+          return '<li' + (p.id === myId ? ' class="me"' : '') + '><span class="n">' + p.rank + '</span><span class="nm">' + esc(p.name) +
+            (gain[p.id] != null ? '<span class="sub">+' + gain[p.id] + ' this round</span>' : '') + '</span><span class="v">' + p.pts + '</span></li>';
+        }).join('') + '</ul></div>';
+        return h;
       }
 
       /* ----- TV screen (read-only; ctx.tvEl is only set on the TV) ----- */
@@ -338,7 +377,7 @@
       var err = function () { };
       db.doc('state').onSnapshot(function (s) { S = s.exists ? s.data() : { phase: 'lobby', round: 0 }; if (LP && LP.round !== S.round) LP = null; render(); }, err);
       db.doc('result').onSnapshot(function (s) { RES = s.exists ? s.data() : null; render(); }, err);
-      db.doc('rounds').onSnapshot(function (s) { RD = s.exists ? Object.assign({ rounds: {} }, s.data()) : { rounds: {} }; if (!RD.rounds) RD.rounds = {}; }, err);
+      db.doc('rounds').onSnapshot(function (s) { RD = s.exists ? Object.assign({ rounds: {} }, s.data()) : { rounds: {} }; if (!RD.rounds) RD.rounds = {}; render(); }, err);
       if (isHost || ctx.tvEl) {
         // the TV reads picks only to count who has locked in
         db.collection('picks').onSnapshot(function (s) { PICKS = {}; s.docs.forEach(function (d) { PICKS[d.id] = d.data(); }); render(); }, err);

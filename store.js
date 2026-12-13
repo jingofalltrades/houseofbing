@@ -47,6 +47,7 @@
     }
 
     return {
+      rdb: rdb,
       room: room,
       roomExists: function (code) {
         return rdb.ref('rooms/' + code + '/game/state').once('value').then(function (s) { return s.exists(); });

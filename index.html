@@ -149,6 +149,7 @@ td{padding:7px 6px;border-bottom:1px solid var(--line)}
           <p class="hint">Bots remember part of the grid and pick from that, so you can rehearse scoring with a full table.</p>
           <ul class="plist" id="h-list"></ul>
           <div class="row" style="margin-top:14px"><button class="btn ghost sm" data-act="reset" id="resetbtn">Reset game and scores</button></div>
+          <p class="hint" style="margin-top:8px">Reset clears this room only. Tickets already paid to the party ledger stay; remove them from the leaderboard's host panel.</p>
         </div>
       </div>
       <div>
@@ -161,6 +162,7 @@ td{padding:7px 6px;border-bottom:1px solid var(--line)}
             <div><label for="s-pick">Pick (sec)</label><input id="s-pick" type="number" min="5" max="180"></div>
             <div><label for="s-rounds">Rounds</label><input id="s-rounds" type="number" min="1" max="20"></div>
             <div><label for="s-cur">Points called</label><input id="s-cur" type="text" maxlength="14"></div>
+            <div><label for="s-party">Party code</label><input id="s-party" type="text" maxlength="12" autocapitalize="characters" autocomplete="off"></div>
           </div>
           <h3>Scoring</h3>
           <label for="s-pl">Points by place (1st, 2nd, 3rd ...)</label>
@@ -192,6 +194,11 @@ td{padding:7px 6px;border-bottom:1px solid var(--line)}
       <input id="join-code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="KQTM">
       <div style="margin-top:12px"><button class="btn block" id="join-btn">Join</button></div>
     </div>
+    <div class="card">
+      <h2>Party leaderboard</h2>
+      <p>Everyone's tickets across every game tonight. Put it on the TV.</p>
+      <a class="btn block ghost" href="leaderboard.html" style="display:block;text-align:center;text-decoration:none">Open leaderboard</a>
+    </div>
   </section>
   <div id="big" hidden><img id="bigqr" alt="QR code to join"><div class="code" id="bigcode"></div><p>Scan to join. Tap anywhere to close.</p></div>
 </div>
@@ -199,6 +206,7 @@ td{padding:7px 6px;border-bottom:1px solid var(--line)}
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="firebase-config.js"></script>
+<script src="ledger.js"></script>
 <script src="store.js"></script>
 <script src="game.js"></script>
 </body>

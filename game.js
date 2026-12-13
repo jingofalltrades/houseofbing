@@ -1,6 +1,6 @@
 
 const LET='ABCDEFGHIJKLMNOP', RANKS='23456789TJQKA', SYM={S:'♠',H:'♥',D:'♦',C:'♣'};
-const DEF={cardCount:8,memorizeSec:20,pickSec:30,rounds:3,placements:[10,8,6,5,4,3,2,1],participation:1,noPick:0,perfect:2,lettersEarly:false,currency:'tickets'};
+const DEF={cardCount:8,memorizeSec:20,pickSec:30,rounds:3,placements:[10,8,6,5,4,3,2,1],participation:1,noPick:0,perfect:2,lettersEarly:false,currency:'tickets',party:(window.PARTY_ID||'')};
 const HAND=['High card','One pair','Two pair','Three of a kind','Straight','Flush','Full house','Four of a kind','Straight flush'];
 const $=s=>document.querySelector(s);
 let OFFSET=0;const _dn=Date.now.bind(Date);const now=()=>_dn()+OFFSET;
@@ -9,6 +9,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 let db=null,user=null,myId=null,myName='',isHost=false,tab='play',gotState=false;
 let S={phase:'lobby',round:0},CFG={...DEF},RES=null,SB={rounds:{},adj:{}},PL=[],PICKS={},KEY=null,LP=null;
 let adv=false,saving=false,dirty=false,resetArm=0;
+let FB=null,LG=null,LGOFF=null,PARTY=null,RUN=null;
 
 /* ---------- poker ---------- */
 const parse=c=>({r:RANKS.indexOf(c[0])+2,s:c[1]});
@@ -94,6 +95,34 @@ function standingsHTML(limit,meId){
   return `<ul class="lb">${items||'<li><span></span><span class="hint">No players yet</span><span></span></li>'}</ul>`;
 }
 
+/* ---------- party ledger ---------- */
+// Each room pays its tickets into the party ledger (ledger.js). Keys include a run id that changes
+// when the host resets, so a second game in the same room adds to balances instead of overwriting.
+function connectLedger(){
+  const code=window.Ledger?Ledger.cleanCode(CFG.party):'';
+  if(LG&&LG.party===code)return;
+  if(LGOFF){LGOFF();LGOFF=null}
+  LG=FB&&code?Ledger.connect(FB.rdb,code):null;PARTY=null;
+  if(LG)LGOFF=LG.watch(v=>{PARTY=v;sched()},()=>{});
+  sched();
+}
+const partyBalance=id=>{if(!PARTY)return null;const b=Ledger.balances(PARTY.entries)[Ledger.part(id)];return b?b.total:0};
+async function ensureRun(){
+  if(RUN)return RUN;
+  const s=await db.doc('game/ledgerRun').get();
+  if(s.exists&&s.data()&&s.data().id){RUN=s.data().id;return RUN}
+  RUN=now().toString(36);await db.doc('game/ledgerRun').set({id:RUN});return RUN;
+}
+async function syncLedger(sb){
+  if(!LG||!isHost)return;
+  const run=await ensureRun(),entries=[],R=sb.rounds||{},A=sb.adj||{},g='memory-poker';
+  for(const r in R)for(const id in (R[r]||{}))entries.push({key:Ledger.key(g,ROOM,run,'r'+r,id),guest:id,amount:R[r][id],game:g,label:'Round '+r,room:ROOM});
+  for(const id in A)entries.push({key:Ledger.key(g,ROOM,run,'adj',id),guest:id,amount:A[id],game:g,label:'Host adjustment',room:ROOM});
+  await LG.setGuests(PL.map(p=>({id:p.id,name:p.name,bot:!!p.bot})));
+  await LG.pay(entries);
+}
+const leaderboardUrl=()=>'leaderboard.html?party='+encodeURIComponent(LG?LG.party:'');
+
 /* ---------- host actions ---------- */
 const enq=(()=>{let c=Promise.resolve();return f=>{c=c.then(f).catch(e=>flash('Write failed: '+((e&&(e.message||e.code))||e)));return c}})();
 async function startRound(){
@@ -121,6 +150,7 @@ async function goReveal(){
     const sb={rounds:{...(SB.rounds||{}),[KEY.round]:Object.fromEntries(res.rows.map(r=>[r.id,r.pts]))},adj:SB.adj||{}};
     await db.doc('game/result').set(res);
     await db.doc('game/scoreboard').set(sb);
+    try{await syncLedger(sb)}catch(e){flash('Scores saved, but the party ledger did not update: '+((e&&(e.message||e.code))||e))}
     await db.doc('game/state').set({phase:'reveal',round:KEY.round,n:KEY.cards.length,cards:KEY.cards,community:KEY.community,dur:0,endsAt:0});
   }catch(e){flash('Could not score: '+((e&&(e.message||e.code))||e))}finally{adv=false}
 }
@@ -129,7 +159,9 @@ function rescore(){
   const rows=RES.rows.map(r=>({...r,pts:ptsFor(r)}));
   enq(async()=>{
     await db.doc('game/result').set({...RES,rows});
-    await db.doc('game/scoreboard').set({rounds:{...(SB.rounds||{}),[RES.round]:Object.fromEntries(rows.map(r=>[r.id,r.pts]))},adj:SB.adj||{}});
+    const sb={rounds:{...(SB.rounds||{}),[RES.round]:Object.fromEntries(rows.map(r=>[r.id,r.pts]))},adj:SB.adj||{}};
+    await db.doc('game/scoreboard').set(sb);
+    await syncLedger(sb);
     flash('Round re-scored with the current settings.');
   });
 }
@@ -141,11 +173,12 @@ function resetGame(){
     await db.doc('game/scoreboard').set({rounds:{},adj:{}});
     await db.doc('game/result').delete();
     await db.doc('private/key').delete();
-    KEY=null;
+    await db.doc('game/ledgerRun').delete();
+    KEY=null;RUN=null;
     for(const p of PL) await db.doc('picks/'+p.id).delete();
   });
 }
-function adjust(id,d){const adj={...(SB.adj||{})};adj[id]=(adj[id]||0)+d;SB={...SB,adj};enq(()=>db.doc('game/scoreboard').set({rounds:SB.rounds||{},adj}));sched()}
+function adjust(id,d){const adj={...(SB.adj||{})};adj[id]=(adj[id]||0)+d;SB={...SB,adj};const sb={rounds:SB.rounds||{},adj};enq(async()=>{await db.doc('game/scoreboard').set(sb);await syncLedger(sb)});sched()}
 function removePlayer(id){enq(async()=>{await db.doc('players/'+id).delete();await db.doc('picks/'+id).delete()})}
 function addBots(n){
   const names=['Mina','Joon','Haru','Priya','Dev','Noor','Tess','Kofi','Lena','Omar','Yuki','Ravi','Ines','Theo','Zara','Milo','Anya','Bruno','Cleo','Dax'];
@@ -155,17 +188,17 @@ function addBots(n){
 function clearBots(){enq(async()=>{for(const p of PL.filter(p=>p.bot)){await db.doc('players/'+p.id).delete();await db.doc('picks/'+p.id).delete()}})}
 
 /* ---------- settings ---------- */
-const SET={cards:'#s-cards',mem:'#s-mem',pick:'#s-pick',rounds:'#s-rounds',cur:'#s-cur',pl:'#s-pl',part:'#s-part',nopick:'#s-nopick',perf:'#s-perf',early:'#s-early'};
+const SET={cards:'#s-cards',mem:'#s-mem',pick:'#s-pick',rounds:'#s-rounds',cur:'#s-cur',pl:'#s-pl',part:'#s-part',nopick:'#s-nopick',perf:'#s-perf',early:'#s-early',party:'#s-party'};
 function syncSettings(){
   const set=(k,v)=>{const el=$(SET[k]);if(el&&document.activeElement!==el){if(el.type==='checkbox')el.checked=!!v;else el.value=v}};
   set('cards',CFG.cardCount);set('mem',CFG.memorizeSec);set('pick',CFG.pickSec);set('rounds',CFG.rounds);set('cur',CFG.currency);
-  set('pl',CFG.placements.join(','));set('part',CFG.participation);set('nopick',CFG.noPick);set('perf',CFG.perfect);set('early',CFG.lettersEarly);
+  set('pl',CFG.placements.join(','));set('part',CFG.participation);set('nopick',CFG.noPick);set('perf',CFG.perfect);set('early',CFG.lettersEarly);set('party',CFG.party);
 }
 function readSettings(){
   const n=(sel,d,lo,hi)=>{const v=parseInt($(sel).value,10);return Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d};
   const pl=$(SET.pl).value.split(/[\s,]+/).filter(Boolean).map(Number).filter(Number.isFinite);
   return {cardCount:n(SET.cards,8,4,16),memorizeSec:n(SET.mem,20,3,120),pickSec:n(SET.pick,30,5,180),rounds:n(SET.rounds,3,1,20),currency:($(SET.cur).value.trim()||'tickets').slice(0,14),
-    placements:pl.length?pl:DEF.placements,participation:n(SET.part,1,-99,99),noPick:n(SET.nopick,0,-99,99),perfect:n(SET.perf,0,-99,99),lettersEarly:$(SET.early).checked};
+    placements:pl.length?pl:DEF.placements,participation:n(SET.part,1,-99,99),noPick:n(SET.nopick,0,-99,99),perfect:n(SET.perf,0,-99,99),lettersEarly:$(SET.early).checked,party:Ledger.cleanCode($(SET.party).value)};
 }
 $('#h-set').addEventListener('change',()=>{const c=readSettings();CFG=c;enq(()=>db.doc('game/config').set(c));syncSettings();sched()});
 
@@ -186,6 +219,7 @@ function renderHost(){
   $('#h-top').innerHTML=`<div class="timerhead"><span class="lab">${names[ph]||ph}</span>${timed?'<span class="big" data-timer></span>':''}</div>`+(timed?'<div class="tbar"><i></i></div>':'')+
     `<div class="stat" style="margin:8px 0 14px"><div><b>${PL.length}</b> <span>at the table</span></div><div><b>${S.round||0}</b> <span>of ${CFG.rounds} rounds</span></div>`+
     (ph==='pick'?`<div><b>${picked}</b> <span>picked, ${locked} locked</span></div>`:'')+`</div><div class="row">${btns}</div>`+chips+
+    (LG?`<p class="hint" style="margin-top:12px">Tickets pay into party <b>${esc(LG.party)}</b>. <a href="${esc(leaderboardUrl())}" target="_blank" rel="noopener">Open the party leaderboard</a></p>`:`<p class="hint" style="margin-top:12px">No party code set, so tickets stay in this room. Add one in Game settings.</p>`)+
     (ph==='lobby'?`<p class="hint" style="margin-top:12px">Players open the same link, enter a name and wait here. Keep this page open during rounds, since this device runs the timers.</p>`:'');
   const mine=RES&&RES.round===S.round?Object.fromEntries(RES.rows.map(r=>[r.id,r])):{};
   const cur=esc(CFG.currency);
@@ -248,8 +282,8 @@ function renderPlayer(){
     return;
   }
   el.dataset.mode='play';
-  const ph=S.phase,tot=total(myId);
-  let h=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><b>${esc(me.name)}</b><span class="chip">${tot} ${cur}</span></div>`;
+  const ph=S.phase,tot=total(myId),pb=partyBalance(myId);
+  let h=`<div class="row" style="justify-content:space-between;margin-bottom:12px"><b>${esc(me.name)}</b><span class="row" style="gap:6px">${pb!=null?`<span class="chip" title="Your balance across the whole party">Party ${pb}</span>`:''}<span class="chip">${tot} ${cur}</span></span></div>`;
   if(ph==='lobby'){
     h+=`<div class="card"><h2>You're in</h2><p>Waiting for the host to start. Keep this screen open.</p><div class="names">${PL.map(p=>`<span>${esc(p.name)}</span>`).join('')}</div></div>`;
   } else if(ph==='memorize'){
@@ -275,7 +309,7 @@ function renderPlayer(){
         <div class="card"><h2>Standings</h2>${standingsHTML(8,myId)}</div>`;
     }
   } else if(ph==='final'){
-    h+=`<div class="card"><h2>Final standings</h2><p>${cur} earned across ${S.round} rounds.</p>${standingsHTML(0,myId)}</div>`;
+    h+=`<div class="card"><h2>Final standings</h2><p>${cur} earned across ${S.round} rounds.</p>${standingsHTML(0,myId)}${LG?`<p style="margin-top:12px"><a href="${esc(leaderboardUrl())}">See the party leaderboard</a></p>`:''}</div>`;
   }
   el.innerHTML=h;
 }
@@ -354,7 +388,7 @@ function showLanding(fb){
     $('#msg').innerHTML='<div class="flash">Firebase is not set up yet. Fill in firebase-config.js (see the README).</div>';
     $('#role').textContent='setup needed';return;
   }
-  const fb=window.storeInit(cfg);
+  const fb=window.storeInit(cfg);FB=fb;
   if(!ROOM){showLanding(fb);return}
   db=fb.room(ROOM);
   fb.onOffset(o=>{OFFSET=o});
@@ -376,13 +410,14 @@ function showLanding(fb){
   const slow=setTimeout(()=>{if(!gotState)flash('Still trying to reach the game…')},10000);
   db.doc('game/state').onSnapshot(s=>{gotState=true;clearTimeout(slow);S=s.exists?s.data():{phase:'lobby',round:0};
     if(LP&&LP.round!==S.round)LP=null;sched()},err);
-  db.doc('game/config').onSnapshot(s=>{CFG={...DEF,...(s.exists?s.data():{})};if(isHost)syncSettings();sched()},err);
+  db.doc('game/config').onSnapshot(s=>{CFG={...DEF,...(s.exists?s.data():{})};if(isHost)syncSettings();connectLedger();sched()},err);
   db.doc('game/result').onSnapshot(s=>{RES=s.exists?s.data():null;sched()},err);
   db.doc('game/scoreboard').onSnapshot(s=>{SB=s.exists?s.data():{rounds:{},adj:{}};sched()},err);
   db.collection('players').onSnapshot(s=>{PL=s.docs.map(d=>({id:d.id,...d.data()}));sched()},err);
   if(isHost){
     db.collection('picks').onSnapshot(s=>{PICKS={};s.docs.forEach(d=>PICKS[d.id]=d.data());sched()},err);
     db.doc('private/key').onSnapshot(s=>{KEY=s.exists?s.data():null},err);
+    db.doc('game/ledgerRun').onSnapshot(s=>{RUN=s.exists&&s.data()?s.data().id:null},err);
     syncSettings();
   }
   db.doc('picks/'+myId).onSnapshot(s=>{

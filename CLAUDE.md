@@ -7,7 +7,7 @@ Devil's Plan meets Jackbox Party. A static web app (no build step) hosted on Ver
 - `styles.css`: all styles.
 - `core/store.js`: Firebase wrapper (`doc`, `collection`, `scope`).
 - `core/portrait.js`: `HOBPortrait`, drawn stand-in portraits per player id, or the guest's photo from `photos/{id}` (480x640 JPEG data URL). `fromVideo`/`fromFile` make the 3:4 crop.
-- `core/shell.js`: rooms, players, lineup (plan), night state machine, shared scoring, host, player and TV screens (`?tv=1`, read-only).
+- `core/shell.js`: rooms, players, lineup (plan), night state machine, shared scoring, host, player and TV screens (`?tv=1`, read-only). Reads `photos/` and draws every guest through `face()` (also `HOB.face`, `ctx.face`).
 - `booth.html`, `booth.js`: host-only guest list (players with `expected:true` until they claim their name on a phone), default photos, and the arrival photo booth camera.
 - `leaderboard.html`, `leaderboard.js`: TV leaderboard and final reveal for a room. Read-only except `night/reveal`.
 - `narration/scripts.js`: the narrator's words for each game's intro (one file, easy to edit). `core/narrator.js`: `HOBNarrator`, fills in numbers from the game's settings and plays each line from `audio/narration/<game>/<line>.mp3` if present, else browser speech (low pitch), else text. `narrator.html`, `narrator-page.js`: preview every line, set this device's voice, see which lines are recorded.
@@ -29,5 +29,5 @@ Style: leaderboard.html and booth.html use the VCT-inspired look (`html.vct` in 
 ## Testing
 - `node --check` each script.
 - Pure logic: `node -e "require('./games/memory-poker.js')"`.
-- Unit tests: `node --test tests/*.test.js`. Leaderboard end to end: `node tests/e2e-leaderboard.js`. Intros end to end: `node tests/e2e-intro.js`.
+- Unit tests: `node --test tests/*.test.js`. Leaderboard end to end: `node tests/e2e-leaderboard.js`. Guest photos on every screen: `node tests/e2e-photos.js`. Intros end to end: `node tests/e2e-intro.js`.
 - End to end: serve the folder, stub `firebase` with an in-memory shim, drive host and players in separate Playwright contexts.

@@ -13,7 +13,7 @@
   var db = null, fb = null, myId = null, myName = '', isHost = false, isTV = false, tab = 'play', sub = 'run', gotState = false, OFFSET = 0;
   var _dn = Date.now.bind(Date);
   var now = function () { return _dn() + OFFSET; };
-  var PL = [], ROSTER = [], PLAN = null, DEFAULT = null, NS = { mode: 'lobby' }, SC = { games: {}, runs: {}, adj: {} }, RUN = null;
+  var PL = [], ROSTER = [], PH = {}, PLAN = null, DEFAULT = null, NS = { mode: 'lobby' }, SC = { games: {}, runs: {}, adj: {} }, RUN = null;
   var OPEN = new Set(), resetArm = 0;
 
   /* ---------- small helpers ---------- */
@@ -27,6 +27,20 @@
   })();
   var rid = function () { return _dn().toString(36) + Math.random().toString(36).slice(2, 6); };
   var shuffle = function (a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+
+  /* ---------- guest photos ----------
+     rooms/CODE/photos/{id} = { url, kind } from the photo booth (booth.html). Every screen draws a
+     guest through face(), so a booth or default photo shows wherever that guest's name does. */
+  function personOf(id) { return PL.find(function (p) { return p.id === id; }) || ROSTER.find(function (p) { return p.id === id; }) || { id: id }; }
+  function face(p, cls) {
+    if (typeof p === 'string') p = personOf(p);
+    if (!window.HOBPortrait || !p) return '';
+    var ph = PH[p.id];
+    return HOBPortrait.html(p, cls || 'mini', ph && ph.url);
+  }
+  // a face, then the name (and any extra HTML, such as a .sub line) in a span that can ellipsize
+  function who(p, extra) { return face(p) + '<span class="nm-t">' + esc(p.name) + (extra || '') + '</span>'; }
+  HOB.face = face; HOB.who = who;
 
   /* ---------- plan, night state, scores ---------- */
   function defaultPlan() {
@@ -138,7 +152,7 @@
     var st = standingsList(map), list = limit ? st.slice(0, limit) : st, rank = 0, prev = null;
     var li = list.map(function (p, i) {
       if (p.pts !== prev) { rank = i + 1; prev = p.pts; }
-      return '<li class="' + (p.id === meId ? 'me' : '') + '"><span class="n">' + rank + '</span><span class="nm">' + esc(p.name) + '</span><span class="v">' + p.pts + '</span></li>';
+      return '<li class="' + (p.id === meId ? 'me' : '') + '"><span class="n">' + rank + '</span><span class="nm">' + who(p) + '</span><span class="v">' + p.pts + '</span></li>';
     }).join('');
     return '<ul class="lb">' + (li || '<li><span></span><span class="hint">No players yet</span><span></span></li>') + '</ul>';
   }
@@ -198,6 +212,7 @@
       players: function () { return PL; },
       onPlayers: function (cb) { RUN && RUN.playerCbs.push(cb); },
       totals: totals,
+      face: face,
       onTotals: function (cb) { RUN && RUN.totalsCbs.push(cb); },
       setScores: function (map) { if (isHost) setGameScores(run, title, map); },
       finish: function () { if (isHost) endGame(); },
@@ -239,7 +254,7 @@
     }
     var list = ROSTER.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
     var html = list.length ? '<div class="card"><h2>Find your name</h2><p>Tap your name to join. Your photo goes up on the TV.</p><div class="claim">' +
-      list.map(function (p) { return '<button class="btn ghost" data-claim="' + esc(p.id) + '">' + esc(p.name) + '</button>'; }).join('') + '</div></div>' : '';
+      list.map(function (p) { return '<button class="btn ghost" data-claim="' + esc(p.id) + '">' + face(p) + esc(p.name) + '</button>'; }).join('') + '</div></div>' : '';
     if ($('#join-roster').dataset.html !== html) { $('#join-roster').innerHTML = html; $('#join-roster').dataset.html = html; }
     $('#join-h').textContent = list.length ? 'Not on the list?' : 'Take a seat';
   }
@@ -247,13 +262,13 @@
     var me = PL.find(function (p) { return p.id === myId; });
     if (!me) { $('#pv-head').innerHTML = ''; renderJoin(); showScreen('join'); return; }
     $('#pv-join').dataset.built = '';
-    $('#pv-head').innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:12px"><b>' + esc(me.name) + '</b><span class="chip">' + total(myId) + ' ' + CURRENCY + '</span></div>';
+    $('#pv-head').innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:12px"><b class="me-who">' + face(me) + esc(me.name) + '</b><span class="chip">' + total(myId) + ' ' + CURRENCY + '</span></div>';
     var which = 'lobby', it = curItem();
     if (NS.mode === 'end') which = 'end';
     else if (it && it.type === 'story') which = 'story';
     else if (it && it.type === 'game') which = NS.phase === 'intro' ? 'intro' : NS.phase === 'running' && RUN ? 'game' : 'between';
     if (which === 'lobby') {
-      $('#pv-lobby').innerHTML = '<div class="card"><h2>You\'re in</h2><p>Waiting for the host to start the night. Keep this screen open.</p><div class="names">' + PL.map(function (p) { return '<span>' + esc(p.name) + '</span>'; }).join('') + '</div></div>';
+      $('#pv-lobby').innerHTML = '<div class="card"><h2>You\'re in</h2><p>Waiting for the host to start the night. Keep this screen open.</p><div class="names faces">' + PL.map(function (p) { return '<span>' + face(p) + esc(p.name) + '</span>'; }).join('') + '</div></div>';
     } else if (which === 'intro') {
       var steps = NAR ? NAR.phoneSteps(it.game) : [], ih = '<div class="card nar-phone"><div class="h3" style="margin-top:0">How to play</div><h2>' + esc(it.title) + '</h2>' +
         (steps.length ? '<ol>' + steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>' : '') +
@@ -341,7 +356,7 @@
   function renderPlayers() {
     var ul = $('#pl-list'); if (!ul) return;
     ul.innerHTML = standingsList(null).map(function (p) {
-      return '<li><div><div class="who">' + esc(p.name) + (p.bot ? '<span class="tag">BOT</span>' : '') + '</div><div class="meta">' + p.pts + ' ' + CURRENCY + '</div></div><div class="adj">' +
+      return '<li><div class="who-row">' + face(p) + '<div><div class="who">' + esc(p.name) + (p.bot ? '<span class="tag">BOT</span>' : '') + '</div><div class="meta">' + p.pts + ' ' + CURRENCY + '</div></div></div><div class="adj">' +
         [-5, -1, 1, 5].map(function (d) { return '<button class="btn ghost sm" data-act="adj" data-id="' + esc(p.id) + '" data-d="' + d + '" aria-label="' + (d < 0 ? 'Minus ' + (-d) : 'Plus ' + d) + '">' + (d < 0 ? '−' + (-d) : '+' + d) + '</button>'; }).join('') +
         '<button class="btn ghost sm" data-act="rm" data-id="' + esc(p.id) + '" aria-label="Remove player">✕</button></div></li>';
     }).join('') || '<li><span class="hint">Nobody has joined yet. Add test bots to rehearse.</span></li>';
@@ -421,7 +436,7 @@
     var st = standingsList(map), list = limit ? st.slice(0, limit) : st, rank = 0, prev = null;
     var li = list.map(function (p, i) {
       if (p.pts !== prev) { rank = i + 1; prev = p.pts; }
-      return '<li class="' + (rank <= 3 ? 'podium p' + rank : '') + '"><span class="n">' + rank + '</span><span class="nm">' + esc(p.name) + '</span><span></span><span class="v">' + p.pts + '</span></li>';
+      return '<li class="' + (rank <= 3 ? 'podium p' + rank : '') + '"><span class="n">' + rank + '</span><span class="nm">' + who(p) + '</span><span></span><span class="v">' + p.pts + '</span></li>';
     }).join('');
     var more = limit && st.length > limit ? '<li class="more"><span></span><span class="nm">+ ' + (st.length - limit) + ' more</span><span></span><span></span></li>' : '';
     return '<ul class="tv-lb">' + (li || '<li><span></span><span class="nm">No players yet</span><span></span><span></span></li>') + more + '</ul>';
@@ -445,7 +460,8 @@
     } else {
       var img = ''; try { img = qrDataUrl(10); } catch (e) { }
       h = tvHead('', 'Scan to join') + '<div class="tv-lobby"><div class="tv-qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '<div class="tv-code">' + esc(ROOM) + '</div><div class="tv-url">' + esc(joinUrl().replace(/^https?:\/\//, '')) + '</div></div>' +
-        '<div class="tv-side"><div class="tv-sub">' + PL.length + ' at the table</div><div class="tv-names">' + (PL.map(function (p) { return '<span>' + esc(p.name) + '</span>'; }).join('') || '<em>Waiting for players</em>') + '</div></div></div>';
+        '<div class="tv-side"><div class="tv-sub">' + PL.length + ' at the table' + (ROSTER.length ? ' · ' + ROSTER.length + ' on the way' : '') + '</div><div class="tv-faces">' +
+        (PL.concat(ROSTER).map(function (p) { return '<span class="tv-guest' + (p.expected ? ' away' : '') + '">' + face(p, 'card') + '<b>' + esc(p.name) + '</b></span>'; }).join('') || '<em>Waiting for players</em>') + '</div></div></div>';
     }
     if (el._h !== h) { el.innerHTML = h; el._h = h; }
   }
@@ -551,6 +567,11 @@
     db.doc('night/scores').onSnapshot(function (s) {
       SC = Object.assign({ games: {}, runs: {}, adj: {} }, s.exists ? s.data() : {});
       if (RUN) RUN.totalsCbs.forEach(function (cb) { try { cb(totals()); } catch (e) { console.error(e); } });
+      sched();
+    }, err);
+    db.collection('photos').onSnapshot(function (s) {
+      PH = {}; s.docs.forEach(function (d) { PH[d.id] = d.data(); });
+      if (RUN) RUN.playerCbs.forEach(function (cb) { try { cb(PL); } catch (e) { console.error(e); } });
       sched();
     }, err);
     db.collection('players').onSnapshot(function (s) {

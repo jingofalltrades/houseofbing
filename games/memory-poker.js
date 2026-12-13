@@ -285,6 +285,8 @@
       }
 
       /* Where every player stands in this game after the latest round, plus their place tonight. */
+      // the guest's photo (or drawn portrait) beside the name, when the shell provides faces
+      function nameCell(p, extra) { return (ctx.face ? ctx.face(p.id) : '') + '<span class="nm-t">' + esc(p.name) + (extra || '') + '</span>'; }
       function phoneStandings() {
         var pl = ctx.players(), gt = gameTotals(), st = standings(pl, gt), nt = standings(pl, ctx.totals());
         var me = st.find(function (p) { return p.id === myId; }), meN = nt.find(function (p) { return p.id === myId; }), gain = {};
@@ -293,8 +295,7 @@
         if (me) h += '<div class="res"><span class="rank">#' + me.rank + '</span><span>of ' + st.length + ' in Memory Poker · ' + me.pts + ' ' + esc(cur) + '</span></div>' +
           (meN && (meN.pts !== me.pts || meN.rank !== me.rank) ? '<p class="hint" style="margin:4px 0 10px">Tonight overall: #' + meN.rank + ' of ' + nt.length + ' with ' + meN.pts + ' ' + esc(cur) + '.</p>' : '');
         h += '<ul class="lb">' + st.map(function (p) {
-          return '<li' + (p.id === myId ? ' class="me"' : '') + '><span class="n">' + p.rank + '</span><span class="nm">' + esc(p.name) +
-            (gain[p.id] != null ? '<span class="sub">+' + gain[p.id] + ' this round</span>' : '') + '</span><span class="v">' + p.pts + '</span></li>';
+          return '<li' + (p.id === myId ? ' class="me"' : '') + '><span class="n">' + p.rank + '</span><span class="nm">' + nameCell(p, gain[p.id] != null ? '<span class="sub">+' + gain[p.id] + ' this round</span>' : '') + '</span><span class="v">' + p.pts + '</span></li>';
         }).join('') + '</ul></div>';
         return h;
       }
@@ -315,7 +316,7 @@
         var li = st.slice(0, limit).map(function (p, i) {
           if (p.pts !== prev) { rank = i + 1; prev = p.pts; }
           var r = mine[p.id];
-          return '<li class="' + (rank <= 3 ? 'podium p' + rank : '') + '"><span class="n">' + rank + '</span><span class="nm">' + esc(p.name) + (r ? '<span class="sub">' + esc(r.hand) + (r.perfect ? ' ★' : '') + '</span>' : '') + '</span>' +
+          return '<li class="' + (rank <= 3 ? 'podium p' + rank : '') + '"><span class="n">' + rank + '</span><span class="nm">' + nameCell(p, r ? '<span class="sub">' + esc(r.hand) + (r.perfect ? ' ★' : '') + '</span>' : '') + '</span>' +
             (r ? '<span class="gain">+' + r.pts + '</span>' : '<span></span>') + '<span class="v">' + p.pts + '</span></li>';
         }).join('');
         if (st.length > limit) li += '<li class="more"><span></span><span class="nm">+ ' + (st.length - limit) + ' more</span><span></span><span></span></li>';

@@ -10,7 +10,7 @@
   var clean = function (d) { return JSON.parse(JSON.stringify(d)); };
   var CURRENCY = 'tickets';
 
-  var db = null, fb = null, myId = null, myName = '', isHost = false, tab = 'play', sub = 'run', gotState = false, OFFSET = 0;
+  var db = null, fb = null, myId = null, myName = '', isHost = false, isTV = false, tab = 'play', sub = 'run', gotState = false, OFFSET = 0;
   var _dn = Date.now.bind(Date);
   var now = function () { return _dn() + OFFSET; };
   var PL = [], PLAN = null, DEFAULT = null, NS = { mode: 'lobby' }, SC = { games: {}, runs: {}, adj: {} }, RUN = null;
@@ -122,13 +122,14 @@
   function mountRun(it) {
     var reg = HOB.games[it.game];
     var store = db.scope('games/' + NS.run);
-    var pEl = document.createElement('div'), hEl = isHost ? document.createElement('div') : null;
-    $('#game-player').replaceChildren(pEl);
+    var pEl = document.createElement('div'), hEl = isHost ? document.createElement('div') : null, tEl = isTV ? document.createElement('div') : null;
+    // on the TV the player container stays detached: the game may render into it, but nobody sees it
+    if (tEl) $('#tv-game').replaceChildren(tEl); else $('#game-player').replaceChildren(pEl);
     $('#game-host').replaceChildren.apply($('#game-host'), hEl ? [hEl] : []);
     var run = NS.run, key = it.key, title = it.title || reg.name;
-    RUN = { run: run, key: key, store: store, inst: null, settingsCbs: [], playerCbs: [], timers: [], sjson: JSON.stringify(it.settings || {}) };
+    RUN = { run: run, key: key, store: store, inst: null, settingsCbs: [], playerCbs: [], totalsCbs: [], timers: [], sjson: JSON.stringify(it.settings || {}) };
     var ctx = {
-      code: ROOM, myId: myId, isHost: isHost, db: store, hostEl: hEl, playerEl: pEl, currency: CURRENCY, run: run,
+      code: ROOM, myId: myId, isHost: isHost, isTV: isTV, db: store, hostEl: hEl, playerEl: pEl, tvEl: tEl, currency: CURRENCY, run: run,
       now: now, esc: esc, flash: flash, enqueue: enq,
       setSettings: function (patch) { if (isHost) editPlan(function (p) { var x = p.items.find(function (i) { return i.key === key; }); if (x) { x.settings = Object.assign(x.settings || {}, patch); } }); },
       settings: function () { var cur = itemByKey(key); return settingsOf(cur || it); },
@@ -136,6 +137,7 @@
       players: function () { return PL; },
       onPlayers: function (cb) { RUN && RUN.playerCbs.push(cb); },
       totals: totals,
+      onTotals: function (cb) { RUN && RUN.totalsCbs.push(cb); },
       setScores: function (map) { if (isHost) setGameScores(run, title, map); },
       finish: function () { if (isHost) endGame(); },
       interval: function (fn, ms) { var t = setInterval(fn, ms); RUN && RUN.timers.push(t); return t; }
@@ -148,7 +150,7 @@
     try { RUN.inst && RUN.inst.destroy && RUN.inst.destroy(); } catch (e) { console.error(e); }
     RUN.timers.forEach(clearInterval);
     RUN.store.destroy();
-    $('#game-player').replaceChildren(); $('#game-host').replaceChildren();
+    $('#game-player').replaceChildren(); $('#game-host').replaceChildren(); $('#tv-game').replaceChildren();
     RUN = null;
   }
 
@@ -267,10 +269,11 @@
 
   /* ---------- invites ---------- */
   function joinUrl() { return location.origin + location.pathname + '?room=' + ROOM; }
+  function tvUrl() { return joinUrl() + '&tv=1'; }
   function qrDataUrl(size) { var qr = qrcode(0, 'M'); qr.addData(joinUrl()); qr.make(); return qr.createDataURL(size, 2); }
   function renderInvite() {
     var img = ''; try { img = qrDataUrl(6); } catch (e) { }
-    $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show on screen</button></div></div></div><p class="hint">Host from a second device by opening this link with &amp;host=1 added.</p></div>' +
+    $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show QR on screen</button><a class="btn sm ghost" href="' + esc(tvUrl()) + '" target="_blank" rel="noopener">Open TV screen</a></div></div></div><p class="hint">Open the TV screen link on the computer connected to the TV. It follows the night on its own and has no controls. Host from a second device by opening the join link with &amp;host=1 added.</p></div>' +
       '<div class="card"><h2>Leaderboard</h2><p>Everyone\'s ' + CURRENCY + ' across the night, live. Open it on the TV, and on your phone with host controls to run the final reveal.</p><div class="row"><a class="btn sm" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open on TV</a><a class="btn sm ghost" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '&amp;host=1" target="_blank" rel="noopener">Open with host controls</a></div></div>';
   }
   function copyLink() {
@@ -319,10 +322,48 @@
     });
   }
 
+  /* ---------- TV screen (?room=CODE&tv=1) ----------
+     Read-only. The shell draws the lobby, results between games, story cards and the end.
+     While a game runs, the game draws into ctx.tvEl (see docs/ADDING-A-GAME.md). */
+  function tvHead(kicker, title) {
+    return '<div class="tv-head"><div><div class="tv-kicker">The House of Bing · Room ' + esc(ROOM) + (kicker ? ' · ' + kicker : '') + '</div><div class="tv-title">' + title + '</div></div></div>';
+  }
+  function tvStandingsHTML(map, limit) {
+    var st = standingsList(map), list = limit ? st.slice(0, limit) : st, rank = 0, prev = null;
+    var li = list.map(function (p, i) {
+      if (p.pts !== prev) { rank = i + 1; prev = p.pts; }
+      return '<li class="' + (rank <= 3 ? 'podium p' + rank : '') + '"><span class="n">' + rank + '</span><span class="nm">' + esc(p.name) + '</span><span></span><span class="v">' + p.pts + '</span></li>';
+    }).join('');
+    var more = limit && st.length > limit ? '<li class="more"><span></span><span class="nm">+ ' + (st.length - limit) + ' more</span><span></span><span></span></li>' : '';
+    return '<ul class="tv-lb">' + (li || '<li><span></span><span class="nm">No players yet</span><span></span><span></span></li>') + more + '</ul>';
+  }
+  HOB.tvStandingsHTML = function (map, limit) { return tvStandingsHTML(map, limit); };
+  function renderTV() {
+    var it = curItem(), el = $('#tv-shell'), h = '';
+    var inGame = !!(it && it.type === 'game' && NS.phase === 'running' && RUN);
+    $('#tv-game').hidden = !inGame; el.hidden = inGame;
+    if (inGame) return;
+    if (!gotState) h = tvHead('', 'Connecting…');
+    else if (NS.mode === 'end') {
+      h = tvHead('', 'Final standings') + '<div class="tv-final"><p class="tv-note">' + CURRENCY + ' earned across the night.</p>' + tvStandingsHTML(null, 10) + '</div>';
+    } else if (it && it.type === 'story') {
+      h = tvHead('Interlude', esc(it.title)) + '<div class="tv-story pre">' + esc(it.text || '') + '</div>';
+    } else if (it && it.type === 'game') {
+      var map = (SC.games && SC.games[NS.run]) || {};
+      h = tvHead('Game complete', esc(it.title)) + '<div class="tv-two"><div><div class="tv-sub">This game</div>' + tvStandingsHTML(map, 8) + '</div><div><div class="tv-sub">Overall · ' + CURRENCY + '</div>' + tvStandingsHTML(null, 8) + '</div></div>';
+    } else {
+      var img = ''; try { img = qrDataUrl(10); } catch (e) { }
+      h = tvHead('', 'Scan to join') + '<div class="tv-lobby"><div class="tv-qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '<div class="tv-code">' + esc(ROOM) + '</div><div class="tv-url">' + esc(joinUrl().replace(/^https?:\/\//, '')) + '</div></div>' +
+        '<div class="tv-side"><div class="tv-sub">' + PL.length + ' at the table</div><div class="tv-names">' + (PL.map(function (p) { return '<span>' + esc(p.name) + '</span>'; }).join('') || '<em>Waiting for players</em>') + '</div></div></div>';
+    }
+    el.innerHTML = h;
+  }
+
   /* ---------- render loop ---------- */
   var raf = 0;
   function sched() { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; render(); }); }
   function render() {
+    if (isTV) { renderTV(); return; }
     if (isHost) {
       document.querySelectorAll('#subtabs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sub === sub)); });
       ['run', 'lineup', 'players', 'invite'].forEach(function (s) { $('#sub-' + s).hidden = s !== sub; });
@@ -371,12 +412,21 @@
     if (!ROOM) { showLanding(); return; }
     db = fb.room(ROOM);
     fb.onOffset(function (o) { OFFSET = o; });
-    try {
+    isTV = params.get('tv') === '1';
+    if (isTV) {
+      // the TV takes no seat and never hosts
+      myId = 'tv';
+      document.documentElement.classList.add('tvmode');
+      $('#tv').hidden = false;
+      var wake = function () { try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(function () { }); } catch (e) { } };
+      wake(); document.addEventListener('visibilitychange', function () { if (!document.hidden) wake(); });
+      $('#tv').addEventListener('click', function () { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { } });
+    } else try {
       myId = localStorage.getItem('mp-id');
       if (!myId) { myId = 'p' + Math.random().toString(36).slice(2, 10) + _dn().toString(36); localStorage.setItem('mp-id', myId); }
       myName = localStorage.getItem('mp-name') || '';
     } catch (e) { myId = 'p' + Math.random().toString(36).slice(2, 12); }
-    try {
+    if (!isTV) try {
       isHost = localStorage.getItem('mp-host-' + ROOM) === '1' || params.get('host') === '1';
       if (isHost) localStorage.setItem('mp-host-' + ROOM, '1');
     } catch (e) { isHost = params.get('host') === '1'; }
@@ -385,7 +435,8 @@
     document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
     $('#subtabs').addEventListener('click', function (e) { var b = e.target.closest('[data-sub]'); if (b) { sub = b.dataset.sub; sched(); } });
     $('#big').addEventListener('click', function () { $('#big').hidden = true; });
-    if (isHost) {
+    if (isTV) { }
+    else if (isHost) {
       buildPlayersTab(); renderInvite();
       $('#hv').addEventListener('click', onHostClick);
       $('#sub-lineup').addEventListener('change', onLineupChange);
@@ -405,7 +456,11 @@
       }
       syncRun(); sched();
     }, err);
-    db.doc('night/scores').onSnapshot(function (s) { SC = Object.assign({ games: {}, runs: {}, adj: {} }, s.exists ? s.data() : {}); sched(); }, err);
+    db.doc('night/scores').onSnapshot(function (s) {
+      SC = Object.assign({ games: {}, runs: {}, adj: {} }, s.exists ? s.data() : {});
+      if (RUN) RUN.totalsCbs.forEach(function (cb) { try { cb(totals()); } catch (e) { console.error(e); } });
+      sched();
+    }, err);
     db.collection('players').onSnapshot(function (s) {
       PL = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
       if (RUN) RUN.playerCbs.forEach(function (cb) { try { cb(PL); } catch (e) { console.error(e); } });

@@ -31,7 +31,8 @@ const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
   await host.fill('#botn', '12'); await host.click('[data-act=addbots]');
   await host.waitForTimeout(400);
   await host.click('[data-sub=invite]');
-  const links = await host.$$eval('#sub-invite a.btn', as => as.map(a => a.getAttribute('href')));
+  // the Invite tab also links the TV screen (?tv=1); keep only the leaderboard links, in order
+  const links = (await host.$$eval('#sub-invite a.btn', as => as.map(a => a.getAttribute('href')))).filter(h => h.startsWith('leaderboard.html'));
   if (links[0] !== 'leaderboard.html?room=TEST') fail('invite link ' + links);
 
   const tv = await ctx.newPage(); watch(tv, 'tv'); await tv.setViewportSize({ width: 1600, height: 900 });

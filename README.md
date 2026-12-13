@@ -9,10 +9,11 @@ Devil's Plan meets Jackbox Party. A night of party mini games on everyone's phon
 
 ## Run a night
 1. Open the site and tap **Create a room**. You get a four-letter code and a QR code (Invite tab).
-2. Guests scan the QR code or enter the code, then type a name.
-3. **Lineup tab**: switch games on or off, reorder, edit settings, add story cards.
-4. **Players tab**: add test bots to rehearse, adjust tickets, remove players.
-5. **Run tab**: start the night. Move on with Next, or tap **Run now** on any item to call an audible.
+2. On the computer connected to the TV, open **Open TV screen** from the Invite tab (the join link with `&tv=1`). It shows the QR code in the lobby, each game's shared view, results between games, story cards and final standings. It has no controls and takes no seat. Click it once for full screen.
+3. Guests scan the QR code or enter the code, then type a name.
+4. **Lineup tab**: switch games on or off, reorder, edit settings, add story cards.
+5. **Players tab**: add test bots to rehearse, adjust tickets, remove players.
+6. **Run tab**: start the night. Move on with Next, or tap **Run now** on any item to call an audible.
 
 Keep the host device awake and on this page. It runs the timers.
 

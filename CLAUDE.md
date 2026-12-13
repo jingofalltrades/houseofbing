@@ -6,7 +6,7 @@ Devil's Plan meets Jackbox Party. A static web app (no build step) hosted on Ver
 - `index.html`: markup and script order.
 - `styles.css`: all styles.
 - `core/store.js`: Firebase wrapper (`doc`, `collection`, `scope`).
-- `core/shell.js`: rooms, players, lineup (plan), night state machine, shared scoring, host and player screens.
+- `core/shell.js`: rooms, players, lineup (plan), night state machine, shared scoring, host, player and TV screens (`?tv=1`, read-only).
 - `leaderboard.html`, `leaderboard.js`: TV leaderboard and final reveal for a room. Read-only except `night/reveal`.
 - `games/*.js`: one file per game, registered with `HOB.register`. See `docs/ADDING-A-GAME.md`.
 - `firebase-config.js`: public web config. `database.rules.json`: open rules (private party only).

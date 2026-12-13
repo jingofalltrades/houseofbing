@@ -260,9 +260,58 @@
         el.innerHTML = h;
       }
 
+      /* ----- TV screen (read-only; ctx.tvEl is only set on the TV) ----- */
+      var tvCols = function (n) { return n <= 4 ? n : n <= 8 ? Math.ceil(n / 2) : n <= 12 ? 6 : 8; };
+      function tvHead(title, timed) {
+        var c = cfg();
+        return '<div class="tv-head"><div><div class="tv-kicker">Memory Poker' + (S.round ? ' · Round ' + S.round + ' of ' + c.rounds : '') + '</div><div class="tv-title">' + title + '</div></div>' +
+          (timed ? '<div class="tv-clock"><span class="big" data-timer></span></div>' : '') + '</div>' + (timed ? '<div class="tbar tv-bar"><i></i></div>' : '');
+      }
+      function tvStandings(limit) {
+        var tot = ctx.totals(), mine = {};
+        if (RES && RES.round === S.round) RES.rows.forEach(function (r) { mine[r.id] = r; });
+        var st = ctx.players().map(function (p) { return { id: p.id, name: p.name, pts: tot[p.id] || 0 }; })
+          .sort(function (a, b) { return b.pts - a.pts || String(a.name).localeCompare(String(b.name)); });
+        var rank = 0, prev = null;
+        var li = st.slice(0, limit).map(function (p, i) {
+          if (p.pts !== prev) { rank = i + 1; prev = p.pts; }
+          var r = mine[p.id];
+          return '<li class="' + (rank <= 3 ? 'podium p' + rank : '') + '"><span class="n">' + rank + '</span><span class="nm">' + esc(p.name) + (r ? '<span class="sub">' + esc(r.hand) + (r.perfect ? ' ★' : '') + '</span>' : '') + '</span>' +
+            (r ? '<span class="gain">+' + r.pts + '</span>' : '<span></span>') + '<span class="v">' + p.pts + '</span></li>';
+        }).join('');
+        if (st.length > limit) li += '<li class="more"><span></span><span class="nm">+ ' + (st.length - limit) + ' more</span><span></span><span></span></li>';
+        return '<ul class="tv-lb">' + li + '</ul>';
+      }
+      function renderTV() {
+        var el = ctx.tvEl; if (!el) return;
+        var c = cfg(), ph = S.phase, n = S.n || (S.cards && S.cards.length) || c.cardCount, pl = ctx.players(), h = '';
+        el.style.setProperty('--cols', tvCols(n));
+        if (ph === 'memorize') {
+          h = tvHead('Memorize the cards', true) + '<div class="tv-felt"><div class="tv-cards">' + (S.cards || []).map(function (cd, i) { return faceHTML(cd, c.lettersEarly ? LET[i] : ''); }).join('') + '</div></div><p class="tv-note">The cards flip over and get letters when time runs out.</p>';
+        } else if (ph === 'pick') {
+          var locked = pl.filter(function (p) { var k = PICKS[p.id]; return k && k.round === S.round && k.locked; }).length;
+          h = tvHead('Pick two on your phone', true) + '<div class="tv-pick"><div><div class="tv-sub">Shared cards</div><div class="tv-felt"><div class="tv-comm">' + (S.community || []).map(function (cd) { return faceHTML(cd); }).join('') + '</div></div>' +
+            '<div class="tv-count"><b>' + locked + '</b> of ' + pl.length + ' locked in</div></div>' +
+            '<div><div class="tv-sub">Hidden cards</div><div class="tv-felt"><div class="tv-cards">' + LET.slice(0, n).split('').map(function (l) { return '<div class="pc back"><span>' + l + '</span></div>'; }).join('') + '</div></div></div></div>';
+        } else if (ph === 'reveal') {
+          if (!RES || RES.round !== S.round) h = tvHead('Scoring…', false);
+          else {
+            var bestL = RES.best.letters;
+            h = tvHead('Round ' + RES.round + ' reveal', false) + '<div class="tv-reveal"><div>' +
+              '<div class="tv-sub">Shared cards</div><div class="tv-felt"><div class="tv-comm">' + RES.community.map(function (cd) { return faceHTML(cd); }).join('') + '</div></div>' +
+              '<div class="tv-sub">The grid</div><div class="tv-felt"><div class="tv-cards">' + RES.cards.map(function (cd, i) { return faceHTML(cd, LET[i], bestL.indexOf(LET[i]) >= 0 ? 'best' : 'dim'); }).join('') + '</div></div>' +
+              '<p class="tv-note">Best available: <b>' + esc(RES.best.hand) + '</b> with ' + esc(bestL.join(' + ')) + ' (blue ring).</p></div>' +
+              '<div><div class="tv-sub">Standings · ' + esc(cur) + '</div>' + tvStandings(8) + '</div></div>';
+          }
+        } else {
+          h = tvHead('Memory Poker', false) + '<p class="tv-lede">Memorize the grid. Then the cards flip and get letters. Pick the two that make the best poker hand with the shared cards.</p><p class="tv-note">Round ' + ((S.round || 0) + 1) + ' of ' + c.rounds + ' is about to start.</p>';
+        }
+        el.innerHTML = h;
+      }
+
       function tickUI() {
         var t = timeLeft(), dur = Math.max(1, S.dur || 1);
-        [ctx.hostEl, ctx.playerEl].forEach(function (root) {
+        [ctx.hostEl, ctx.playerEl, ctx.tvEl].forEach(function (root) {
           if (!root) return;
           root.querySelectorAll('[data-timer]').forEach(function (e) { e.textContent = t; e.classList.toggle('urgent', t > 0 && t <= 5); });
           root.querySelectorAll('.tbar i').forEach(function (i) { i.style.width = Math.min(100, t / dur * 100) + '%'; });
@@ -271,7 +320,7 @@
       var raf = 0;
       function render() {
         if (dead || raf) return;
-        raf = requestAnimationFrame(function () { raf = 0; if (dead) return; renderHost(); renderPlayer(); tickUI(); });
+        raf = requestAnimationFrame(function () { raf = 0; if (dead) return; if (ctx.tvEl) renderTV(); else { renderHost(); renderPlayer(); } tickUI(); });
       }
 
       ctx.playerEl.addEventListener('click', function (e) {
@@ -290,8 +339,11 @@
       db.doc('state').onSnapshot(function (s) { S = s.exists ? s.data() : { phase: 'lobby', round: 0 }; if (LP && LP.round !== S.round) LP = null; render(); }, err);
       db.doc('result').onSnapshot(function (s) { RES = s.exists ? s.data() : null; render(); }, err);
       db.doc('rounds').onSnapshot(function (s) { RD = s.exists ? Object.assign({ rounds: {} }, s.data()) : { rounds: {} }; if (!RD.rounds) RD.rounds = {}; }, err);
-      if (isHost) {
+      if (isHost || ctx.tvEl) {
+        // the TV reads picks only to count who has locked in
         db.collection('picks').onSnapshot(function (s) { PICKS = {}; s.docs.forEach(function (d) { PICKS[d.id] = d.data(); }); render(); }, err);
+      }
+      if (isHost) {
         db.doc('key').onSnapshot(function (s) { KEY = s.exists ? s.data() : null; }, err);
       }
       db.doc('picks/' + myId).onSnapshot(function (s) {
@@ -300,6 +352,7 @@
       }, err);
       ctx.onSettings(function () { render(); });
       ctx.onPlayers(function () { render(); });
+      if (ctx.onTotals) ctx.onTotals(function () { render(); });
 
       ctx.interval(function () {
         tickUI();

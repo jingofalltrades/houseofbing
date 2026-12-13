@@ -620,10 +620,28 @@
       var img = ''; try { img = qrDataUrl(10); } catch (e) { }
       h = tvHead('', 'Scan to join') + '<div class="tv-lobby"><div class="tv-qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '<div class="tv-code">' + esc(ROOM) + '</div><div class="tv-url">' + esc(joinUrl().replace(/^https?:\/\//, '')) + '</div></div>' +
         '<div class="tv-side"><div class="tv-sub">' + PL.length + ' at the table' + (ROSTER.length ? ' · ' + ROSTER.length + ' on the way' : '') + '</div><div class="tv-faces">' +
-        (PL.concat(ROSTER).map(function (p) { return '<span class="tv-guest' + (p.expected ? ' away' : '') + '">' + face(p, 'card') + '<b>' + esc(p.name) + '</b></span>'; }).join('') || '<em>Waiting for players</em>') + '</div></div></div>';
+        (PL.concat(ROSTER).map(function (p) { return '<span class="tv-guest' + (p.expected ? ' away' : '') + '">' + face(p, 'tile') + '<b>' + esc(p.name) + '</b></span>'; }).join('') || '<em>Waiting for players</em>') + '</div></div></div>';
     }
-    if (el._h !== h) { el.innerHTML = h; el._h = h; }
+    if (el._h !== h) { el.innerHTML = h; el._h = h; fitFaces(); }
   }
+  /* TV lobby: pick the column count that gives the biggest 3:4 tiles while every guest
+     (photo plus name) still fits in the space beside the QR code. */
+  function fitFaces() {
+    var box = document.querySelector('#tv-shell .tv-faces');
+    if (!box || !box.querySelector('.tv-guest')) return;
+    var n = box.children.length, W = box.clientWidth, H = box.clientHeight, cs = getComputedStyle(box);
+    var gx = parseFloat(cs.columnGap) || 0, gy = parseFloat(cs.rowGap) || 0, g0 = box.children[0];
+    var lab = g0.querySelector('b').offsetHeight + (parseFloat(getComputedStyle(g0).rowGap) || 0);
+    var best = 0, cols = 1;
+    for (var c = 1; c <= n; c++) {
+      var r = Math.ceil(n / c), w = Math.min((W - (c - 1) * gx) / c, ((H - (r - 1) * gy) / r - lab) * 3 / 4);
+      if (w > best) { best = w; cols = c; }
+    }
+    best = Math.max(24, Math.min(best, innerHeight * 0.4));
+    box.style.gridTemplateColumns = 'repeat(' + cols + ',' + Math.floor(best) + 'px)';
+  }
+  window.addEventListener('resize', function () { if (isTV) fitFaces(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (isTV) fitFaces(); });
 
   /* ---------- render loop ---------- */
   var raf = 0;

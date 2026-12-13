@@ -480,3 +480,26 @@ button.pc.back{border:0;font-family:var(--display);font-weight:400}
 .tv-book .st.prompt{background:var(--brass-soft);box-shadow:inset .6vh 0 0 var(--brass)}
 input[type=checkbox],input[type=radio]{accent-color:var(--brass)}
 .tv-lb li.p1 .sub{color:#FFD0D4}
+/* ---------- Fragments (team memory game) ---------- */
+.frag-scene{display:block;width:100%;height:auto;max-height:100%}
+.frag-wrap .frag-scene{border:1px solid var(--line)}
+.frag-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.frag-stage .frag-scene{width:auto;height:100%;max-width:100%}
+.frag-team{border-left:6px solid var(--tc);background:var(--felt);padding:10px 12px;margin-bottom:8px;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%)}
+.frag-team b{display:block;font:400 20px var(--display);letter-spacing:.02em;color:var(--tc);text-transform:uppercase}
+.frag-team span{color:var(--ink);font-size:14px}
+.frag-teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(36vw,1fr));gap:2vh}
+#tv .frag-team{padding:2vh 2.4vh;margin:0}
+#tv .frag-team b{font-size:5vh}
+#tv .frag-team span{font-size:3vh}
+.frag-score{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.frag-score div{flex:1;min-width:64px;background:var(--felt);border-top:4px solid var(--tc);padding:6px 8px;display:flex;justify-content:space-between;align-items:baseline;font:700 13px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.frag-score b{font:400 22px var(--display);color:var(--tc)}
+#tv .frag-score{gap:1.4vh;margin:2vh 0 0}
+#tv .frag-score div{padding:1.2vh 1.6vh;font-size:2.4vh;border-top-width:.8vh}
+#tv .frag-score b{font-size:5vh}
+.frag-reveal{flex:1;min-height:0;display:grid;grid-template-columns:1fr 30vw;gap:3vw}
+.frag-tres{display:grid;grid-template-columns:1fr 6vh 6vh;align-items:center;gap:1vh;padding:1.2vh 1.6vh;margin-bottom:1vh;background:var(--felt);border-left:1vh solid var(--tc);font:700 3vh var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.frag-tres em{font:400 4vh var(--display);font-style:normal;text-align:center}
+.frag-tres b{font-size:4vh;color:var(--bad);text-align:center}
+.frag-tres.ok b{color:var(--good)}

@@ -1,7 +1,7 @@
 /* Stand-in portraits: flat geometric busts in black tie, picked from the player's id so each
-   guest keeps the same look on every screen. A guest's own photo (players/{id}/photo, a small
-   JPEG data URL) replaces the drawing when there is one.
-   HOBPortrait.svg(id) returns SVG markup; HOBPortrait.html(player, cls) returns the photo or the drawing. */
+   guest keeps the same look on every screen. A guest's photo (rooms/CODE/photos/{id}: a 480x640
+   JPEG data URL from the photo booth, or a default photo the host loaded) replaces the drawing.
+   HOBPortrait.svg(id) returns SVG markup; HOBPortrait.html(player, cls, url) returns the photo or the drawing. */
 (function () {
   'use strict';
   var SKIN = ['#F3D5B8', '#E6BE9A', '#D2A27A', '#B47E56', '#8A5A3B', '#5E3D2A'];
@@ -61,33 +61,40 @@
       hairFront(style, hair) + neckwear + '</svg>';
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function html(p, cls) {
+  var okUrl = function (u) { return typeof u === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(u) ? u : ''; };
+  // url: the guest's photo (rooms/CODE/photos/{id}.url); falls back to an older players/{id}/photo, then the drawing.
+  function html(p, cls, url) {
     p = p || {};
-    var photo = typeof p.photo === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(p.photo) ? p.photo : '';
+    var photo = okUrl(url) || okUrl(p.photo);
     return '<span class="portrait' + (cls ? ' ' + cls : '') + (photo ? ' photo' : '') + '">' + (photo ? '<img src="' + esc(photo) + '" alt="">' : svg(p.id)) + '</span>';
   }
 
-  // Shrinks a chosen image file to a square JPEG data URL (default 160px, about 8 to 15 KB).
-  function fromFile(file, size) {
-    size = size || 160;
+  // Draws the centre of an image or video frame into a w x h JPEG data URL (cover crop).
+  // lift moves the crop up by that share of the spare height, so heads are not cut at the top.
+  function crop(src, sw, sh, w, h, lift, mirror) {
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var scale = Math.max(w / sw, h / sh), cw = w / scale, ch = h / scale;
+    var sx = (sw - cw) / 2, sy = Math.max(0, (sh - ch) / 2 - (sh - ch) * (lift || 0));
+    var g = c.getContext('2d');
+    if (mirror) { g.translate(w, 0); g.scale(-1, 1); }
+    g.drawImage(src, sx, sy, cw, ch, 0, 0, w, h);
+    return c.toDataURL('image/jpeg', 0.82);
+  }
+  // Booth photos and default photos: 3:4 portrait, 480 x 640 (about 40 to 60 KB).
+  var W = 480, H = 640;
+  function fromFile(file, w, h) {
+    w = w || W; h = h || H;
     return new Promise(function (resolve, reject) {
       if (!file || !/^image\//.test(file.type)) { reject(new Error('Pick an image file.')); return; }
       var url = URL.createObjectURL(file), img = new Image();
-      img.onload = function () {
-        var s = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement('canvas');
-        c.width = c.height = size;
-        // centre crop, nudged up a little so faces are not cut at the forehead
-        var sx = (img.naturalWidth - s) / 2, sy = Math.max(0, (img.naturalHeight - s) / 2 - s * 0.08);
-        c.getContext('2d').drawImage(img, sx, sy, s, s, 0, 0, size, size);
-        URL.revokeObjectURL(url);
-        resolve(c.toDataURL('image/jpeg', 0.75));
-      };
+      img.onload = function () { URL.revokeObjectURL(url); resolve(crop(img, img.naturalWidth, img.naturalHeight, w, h, 0.5)); };
       img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Could not read that image.')); };
       img.src = url;
     });
   }
+  function fromVideo(video, mirror) { return crop(video, video.videoWidth, video.videoHeight, W, H, 0, mirror); }
 
-  var api = { svg: svg, html: html, fromFile: fromFile, hash: hash, STYLES: STYLES };
+  var api = { svg: svg, html: html, fromFile: fromFile, fromVideo: fromVideo, hash: hash, STYLES: STYLES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.HOBPortrait = api;
 })();

@@ -6,15 +6,18 @@ Devil's Plan meets Jackbox Party. A static web app (no build step) hosted on Ver
 - `index.html`: markup and script order.
 - `styles.css`: all styles.
 - `core/store.js`: Firebase wrapper (`doc`, `collection`, `scope`).
-- `core/portrait.js`: `HOBPortrait`, drawn stand-in portraits per player id, or the guest's photo (`players/{id}/photo`, 160px JPEG data URL).
+- `core/portrait.js`: `HOBPortrait`, drawn stand-in portraits per player id, or the guest's photo from `photos/{id}` (480x640 JPEG data URL). `fromVideo`/`fromFile` make the 3:4 crop.
 - `core/shell.js`: rooms, players, lineup (plan), night state machine, shared scoring, host, player and TV screens (`?tv=1`, read-only).
+- `booth.html`, `booth.js`: host-only guest list (players with `expected:true` until they claim their name on a phone), default photos, and the arrival photo booth camera.
 - `leaderboard.html`, `leaderboard.js`: TV leaderboard and final reveal for a room. Read-only except `night/reveal`.
 - `games/party-kit.js`: shared helpers for the party games (`HOB.kit`). Load before the games that use it.
 - `games/*.js`: one file per game, registered with `HOB.register`. See `docs/ADDING-A-GAME.md`.
 - `firebase-config.js`: public web config. `database.rules.json`: open rules (private party only).
 
 ## Data under `rooms/CODE/`
-`night/plan`, `night/state`, `night/scores`, `night/reveal`, `players/{id}`, `games/{runId}/...`.
+`night/plan`, `night/state`, `night/scores`, `night/reveal`, `players/{id}` (`expected:true` = on the guest list, not joined; filter these out of play), `photos/{id}` (`{url, kind:'default'|'booth', at}`), `games/{runId}/...`.
+
+Style: leaderboard.html and booth.html use the VCT-inspired look (`html.vct` in styles.css). The phone and `?tv=1` screens still use the older style.
 
 ## Conventions
 - Plain ES5-style scripts, no bundler, no framework.

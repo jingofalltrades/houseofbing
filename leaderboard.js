@@ -41,25 +41,22 @@
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var params = new URLSearchParams(location.search);
   var CURRENCY = 'tickets';
-  var db = null, PL = [], SC = {}, RV = { on: false, shown: 0 }, gotScores = false, prev = null, deltas = {}, events = [], justShown = null;
+  var db = null, PL = [], PH = {}, SC = {}, RV = { on: false, shown: 0 }, gotScores = false, prev = null, deltas = {}, events = [], justShown = null;
   var showBots = params.get('bots') === '1';
 
   function flash(t) { var m = $('#msg'); m.innerHTML = '<div class="flash"></div>'; m.firstChild.textContent = t; clearTimeout(flash.t); flash.t = setTimeout(function () { m.innerHTML = ''; }, 6000); }
   var rows = function () { return standings(PL, SC, { hideBots: !showBots }); };
 
-  // Grid shape for n guests, so everyone fits on one TV screen (about 20 at the party).
-  function gridFor(n) {
-    var cols = n <= 4 ? Math.max(n, 1) : n <= 8 ? 4 : n <= 10 ? 5 : n <= 12 ? 6 : n <= 15 ? 5 : n <= 18 ? 6 : n <= 21 ? 7 : 8;
-    return { cols: cols, rows: Math.max(1, Math.ceil(n / cols)) };
-  }
   var byId = function (id) { return PL.find(function (p) { return p.id === id; }) || { id: id }; };
+  var ord = function (n) { var t = n % 100, u = n % 10; return t > 10 && t < 14 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'; };
 
   function render() {
-    var list = rows(), n = list.length, hid = hiddenCount(n, RV), t = Date.now(), c = esc(CURRENCY), g = gridFor(n);
+    var list = rows(), n = list.length, hid = hiddenCount(n, RV), t = Date.now(), c = esc(CURRENCY);
     $('#subtitle').textContent = 'Leaderboard · ' + CURRENCY;
-    $('#board').style.setProperty('--cols', g.cols);
-    $('#board').style.setProperty('--rows', g.rows);
-    $('#board').classList.toggle('dense', g.rows > 2);
+    // one column up to 8 guests, two after that; rows split evenly so everyone fits on one screen
+    var cols = n > 8 ? 2 : 1;
+    $('#board').style.setProperty('--cols', cols);
+    $('#board').style.setProperty('--rows', Math.max(1, Math.ceil(n / cols)));
     var bots = PL.filter(function (p) { return p.bot; }).length;
     if (!n) {
       $('#board').innerHTML = '<li class="empty" style="display:block">' +
@@ -74,10 +71,10 @@
         if (!hidden && justShown === r.id) cls.push('just');
         var games = r.byGame.map(function (g) { return '<span>' + esc(g.title) + ' ' + g.pts + '</span>'; }).join('');
         var badge = live ? '<span class="delta' + (d.v < 0 ? ' neg' : '') + '">' + (d.v > 0 ? '+' : '') + d.v + '</span>' : '';
-        var face = hidden ? '<span class="portrait back"><b>?</b></span>' : (window.HOBPortrait ? HOBPortrait.html(byId(r.id)) : '');
-        return '<li class="' + cls.join(' ') + '"><span class="rk">' + (hidden ? '?' : r.rank) + '</span>' + badge +
+        var ph = PH[r.id], face = hidden ? '<span class="portrait back"><b>?</b></span>' : (window.HOBPortrait ? HOBPortrait.html(byId(r.id), '', ph && ph.url) : '');
+        return '<li class="' + cls.join(' ') + '"><span class="rk">' + (hidden ? '?' : r.rank + '<small>' + ord(r.rank) + '</small>') + '</span>' +
           '<span class="frame">' + face + '</span>' +
-          '<div class="nm">' + (hidden ? '• • •' : esc(r.name)) + '</div><div class="games">' + (hidden ? '<span>hidden</span>' : games) + '</div>' +
+          '<div class="who"><div class="nm">' + (hidden ? '? ? ?' : esc(r.name) + badge) + '</div><div class="games">' + (hidden ? '<span>hidden</span>' : games) + '</div></div>' +
           '<div class="tot">' + (hidden ? '000' : r.total) + '<span class="cur">' + c + '</span></div></li>';
       }).join('');
     }
@@ -139,10 +136,12 @@
     });
     var err = function (e) { flash('Lost connection to the room (' + ((e && e.code) || 'error') + ').'); };
     db.collection('players').onSnapshot(function (s) {
-      PL = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+      // guests on the list who have not joined yet are left off the board
+      PL = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }).filter(function (p) { return !p.expected; });
       if (gotScores) noteChanges();
       render();
     }, err);
+    db.collection('photos').onSnapshot(function (s) { PH = {}; s.docs.forEach(function (d) { PH[d.id] = d.data(); }); render(); }, err);
     db.doc('night/scores').onSnapshot(function (s) {
       SC = s.exists ? s.data() || {} : {};
       if (!gotScores) { gotScores = true; prev = null; }

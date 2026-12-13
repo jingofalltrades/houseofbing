@@ -10,7 +10,7 @@ Devil's Plan meets Jackbox Party. A night of party mini games on everyone's phon
 ## Run a night
 1. Open the site and tap **Create a room**. You get a four-letter code and a QR code (Invite tab).
 2. On the computer connected to the TV, open **Open TV screen** from the Invite tab (the join link with `&tv=1`). It shows the QR code in the lobby, each game's shared view, results between games, story cards and final standings. It has no controls and takes no seat. Click it once for full screen.
-3. Guests scan the QR code or enter the code, type a name and, if they like, add a photo. Without a photo they get a drawn portrait on the leaderboard.
+3. Before the party, open **Guest list and photo booth** from the Invite tab, add every guest's name and give each a default photo (any picture of them). Guests scan the QR code or enter the code and tap their name; walk-ins can type one. At the door, tap a guest in the booth to take a consistent framed photo, which replaces their default on the leaderboard. Anyone without a photo gets a drawn portrait.
 4. **Lineup tab**: switch games on or off, reorder, edit settings, add story cards.
 5. **Players tab**: add test bots to rehearse, adjust tickets, remove players.
 6. **Run tab**: start the night. Move on with Next, or tap **Run now** on any item to call an audible.

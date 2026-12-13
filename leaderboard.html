@@ -1,17 +1,17 @@
 <!doctype html>
-<html lang="en" class="tvboard" data-theme="dark">
+<html lang="en" class="vct lbv" data-theme="dark">
 <head>
 <title>The House of Bing leaderboard</title>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&family=DM+Mono:wght@500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <div id="app">
-  <header>
-    <div><div class="deco" aria-hidden="true"><i></i><span>◆</span><i></i></div><h1 id="title">The House of Bing</h1><div class="sub" id="subtitle">Leaderboard</div></div>
-    <div class="row"><span class="chip" id="status">connecting</span></div>
+  <header class="v-head">
+    <div><div class="v-kicker"><i></i><span id="title">The House of Bing</span><i></i></div><h1>Standings</h1></div>
+    <div class="v-headr"><span class="v-sub" id="subtitle">Leaderboard</span><span class="v-chip" id="status">connecting</span></div>
   </header>
   <div id="msg"></div>
 
@@ -19,13 +19,13 @@
     <div id="host" hidden style="margin-bottom:14px">
       <div class="grid2">
         <div>
-          <div class="card">
+          <div class="v-panel">
             <h2>Final reveal</h2>
             <p>Hides every name and total, then reveals them one at a time from last place up. Run it from your phone with the board on the TV; every screen follows along. Space or the right arrow also reveals the next place.</p>
             <div class="row">
-              <button class="btn" data-act="rv-start">Hide all</button>
-              <button class="btn" data-act="rv-next" id="rv-next">Reveal next</button>
-              <button class="btn ghost" data-act="rv-end">Show all</button>
+              <button class="v-btn" data-act="rv-start">Hide all</button>
+              <button class="v-btn" data-act="rv-next" id="rv-next">Reveal next</button>
+              <button class="v-btn ghost" data-act="rv-end">Show all</button>
             </div>
             <p class="hint" id="rv-state" style="margin-top:10px"></p>
           </div>
@@ -36,8 +36,8 @@
     <div class="foot">
       <div class="ticker" id="ticker"></div>
       <div class="row">
-        <label class="check"><input type="checkbox" id="showbots"> Show test bots</label>
-        <button class="btn ghost sm" id="hosttoggle">Host controls</button>
+        <label class="v-check"><input type="checkbox" id="showbots"> Show test bots</label>
+        <button class="v-btn ghost sm" id="hosttoggle">Host controls</button>
       </div>
     </div>
 

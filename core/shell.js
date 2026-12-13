@@ -61,6 +61,7 @@
     SC = { games: {}, runs: {}, adj: {} };
     enq(function () { return db.doc('night/state').set({ mode: 'lobby' }); });
     enq(function () { return db.doc('night/scores').delete(); });
+    enq(function () { return db.doc('night/reveal').delete(); });
     sched();
   }
 
@@ -269,7 +270,8 @@
   function qrDataUrl(size) { var qr = qrcode(0, 'M'); qr.addData(joinUrl()); qr.make(); return qr.createDataURL(size, 2); }
   function renderInvite() {
     var img = ''; try { img = qrDataUrl(6); } catch (e) { }
-    $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show on screen</button></div></div></div><p class="hint">Host from a second device by opening this link with &amp;host=1 added.</p></div>';
+    $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show on screen</button></div></div></div><p class="hint">Host from a second device by opening this link with &amp;host=1 added.</p></div>' +
+      '<div class="card"><h2>Leaderboard</h2><p>Everyone\'s ' + CURRENCY + ' across the night, live. Open it on the TV, and on your phone with host controls to run the final reveal.</p><div class="row"><a class="btn sm" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open on TV</a><a class="btn sm ghost" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '&amp;host=1" target="_blank" rel="noopener">Open with host controls</a></div></div>';
   }
   function copyLink() {
     var url = joinUrl();

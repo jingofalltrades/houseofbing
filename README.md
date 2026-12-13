@@ -16,10 +16,19 @@ Devil's Plan meets Jackbox Party. A night of party mini games on everyone's phon
 
 Keep the host device awake and on this page. It runs the timers.
 
+## Leaderboard on the TV
+The Invite tab has two leaderboard links. **Open on TV** shows everyone's tickets across the night, live, with each game's share and a +N flash when someone scores. Past 8 guests it switches to two columns. **Open with host controls** adds the final reveal: hide every name, then uncover places from last to first. Every screen showing the board follows along, so run it from your phone. Space or the right arrow also reveals the next place, so a presentation clicker works.
+
+Test bots are hidden on the board unless "Show test bots" is ticked (or add `&bots=1` to the address).
+
 ## Games
 - Memory Poker
 
 Add more: `docs/ADDING-A-GAME.md`.
+
+## Tests
+- `node --test tests/*.test.js`: leaderboard logic.
+- `node tests/e2e-leaderboard.js`: plays Memory Poker rounds with bots in headless Chromium against `tests/fake-firebase.js` (an in-memory Firebase stand-in) and checks the board and the final reveal. Needs Playwright.
 
 ## Notes
 Rules are open on purpose for a private party. Before any public release, lock the database rules, add a host token and expire old rooms.

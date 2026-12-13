@@ -39,6 +39,7 @@ input[type=text],input[type=number]{width:100%;font:500 16px var(--body);padding
 input:focus-visible,button:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
 .btn{font:700 15px var(--body);padding:12px 18px;border-radius:12px;border:0;background:var(--brass);color:var(--brass-ink);cursor:pointer;min-height:44px}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .btn.block{width:100%}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
 .btn.sm{padding:6px 10px;min-height:32px;font-size:13px;border-radius:8px}
@@ -133,3 +134,45 @@ img{max-width:100%}
 .story p{color:var(--ink);font-size:18px}
 select{font:500 15px var(--body);padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .lb2{margin-bottom:10px}
+/* ---------- leaderboard.html: the night's standings on a TV ----------
+   Always dark felt (the page sets data-theme="dark") so it reads in a dim room. Sized in vw for a screen across the room. */
+html.tvboard{background:radial-gradient(ellipse at top,var(--felt) 0%,var(--felt-deep) 45%,var(--bg) 100%) no-repeat;background-color:var(--bg);min-height:100%}
+.tvboard body{background:transparent}
+.tvboard #app{max-width:1200px}
+.tvboard header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:clamp(16px,3vw,36px) 0 clamp(12px,2vw,24px);flex-wrap:wrap}
+.tvboard h1{font:800 clamp(30px,5vw,64px)/1 var(--display);margin:0;letter-spacing:-.02em}
+.tvboard .sub{font:500 clamp(12px,1.2vw,16px) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:8px}
+.board{--silver:#C9D3CE;--bronze:#D08B5B;list-style:none;margin:0;padding:0;display:grid;gap:clamp(6px,.8vw,10px)}
+.board li{display:grid;grid-template-columns:clamp(44px,5vw,84px) minmax(0,1fr) auto;align-items:center;gap:clamp(10px,1.5vw,24px);
+  background:rgba(21,37,31,.82);border:1px solid var(--line);border-radius:16px;padding:clamp(10px,1.3vw,18px) clamp(14px,2vw,28px);
+  transition:background .6s,border-color .6s,transform .4s}
+.board .rk{font:800 clamp(24px,3.4vw,52px)/1 var(--display);color:var(--muted);text-align:center}
+.board .nm{font:700 clamp(20px,2.8vw,42px)/1.1 var(--display);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .games{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.board .games span{font:500 clamp(11px,1vw,14px) var(--mono);color:var(--muted)}
+.board .games span+span::before{content:'·';margin-right:6px}
+.board .tot{font:700 clamp(26px,3.6vw,56px)/1 var(--mono);font-variant-numeric:tabular-nums;text-align:right;color:var(--brass)}
+.board .cur{display:block;font:500 clamp(10px,.9vw,13px) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+.board li.p1{border-color:var(--brass);background:linear-gradient(90deg,rgba(227,182,90,.22),rgba(21,37,31,.82) 60%)}
+.board li.p1 .rk{color:var(--brass)}
+.board li.p2 .rk{color:var(--silver)}
+.board li.p3 .rk{color:var(--bronze)}
+.board li.bump{border-color:var(--good);background:rgba(108,203,146,.16)}
+.board .delta{font:700 .45em var(--mono);color:var(--good);margin-left:10px;vertical-align:.4em}
+.board .delta.neg{color:var(--bad)}
+.board li.hidden .nm,.board li.hidden .tot{color:transparent;text-shadow:0 0 18px rgba(232,240,234,.55);user-select:none}
+.board li.hidden .games{visibility:hidden}
+.board li.just{animation:lbpop .7s ease-out}
+@keyframes lbpop{0%{transform:scale(.96);border-color:var(--brass)}60%{transform:scale(1.02)}100%{transform:scale(1)}}
+/* More than 8 guests: two columns on wide screens and tighter rows, so a full party fits on one TV screen. */
+@media (min-width:900px){.board.dense{grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(var(--half),auto)}}
+.board.dense li{padding:clamp(8px,.8vw,12px) clamp(12px,1.4vw,20px)}
+.board.dense .nm{font-size:clamp(18px,2vw,30px)}
+.board.dense .tot{font-size:clamp(22px,2.4vw,38px)}
+.board.dense .rk{font-size:clamp(20px,2.2vw,36px)}
+.board.dense .cur{display:none}
+@media (prefers-reduced-motion:reduce){.board li{transition:none}.board li.just{animation:none}}
+.board .empty{background:rgba(21,37,31,.82);border:1px dashed var(--line);border-radius:16px;padding:28px;text-align:center;color:var(--muted);font-size:18px}
+.tvboard .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px;color:var(--muted);font-size:13px}
+.tvboard .ticker{font:500 13px var(--mono);color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;flex:1}
+.tvboard .check{margin:0}

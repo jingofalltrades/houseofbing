@@ -52,13 +52,14 @@
   function goTo(key) {
     var it = itemByKey(key); if (!it) return;
     var st = { mode: 'play', key: key, phase: 'running' };
-    if (it.type === 'game') {
-      st.run = 'r' + rid();
-      dropRuns(key);
-      var R = Object.assign({}, SC.runs || {}); R[st.run] = { title: it.title || (HOB.games[it.game] || {}).name || 'Game', key: key, at: now() };
-      SC = Object.assign({}, SC, { runs: R }); writeScores();
-    }
+    if (it.type === 'game') st.run = 'r' + rid();
     enq(function () { return (PLAN ? Promise.resolve() : db.doc('night/plan').set(clean(plan()))).then(function () { return db.doc('night/state').set(st); }); });
+    if (st.run) startRun(it, st.run);
+  }
+  function startRun(it, run) {
+    dropRuns(it.key);
+    var R = Object.assign({}, SC.runs || {}); R[run] = { title: it.title || (HOB.games[it.game] || {}).name || 'Game', key: it.key, at: now() };
+    SC = Object.assign({}, SC, { runs: R }); writeScores();
   }
   function startNight() { var k = firstKey(); if (!k) { flash('Turn on at least one game in the Lineup tab.'); return; } goTo(k); }
   function next() { var k = nextKey(NS.key); if (k) visit(k); else enq(function () { return db.doc('night/state').set({ mode: 'end' }); }); }

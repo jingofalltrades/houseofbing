@@ -8,6 +8,8 @@
                     scoring always matches the Lineup tab. {name|ticket} also writes the word,
                     plural when needed: "two tickets", "one ticket". Numbers come out as words.
              show   optional panel on the TV while the line plays: 'title', 'steps' or 'score'.
+             scene  optional animated picture on the TV for the line, from narration/scenes.js.
+                    A game with scenes uses them instead of the show panels.
              if     optional. Skip the line when that value is 0 or off.
      phone:  the short version shown on phones during the intro. One sentence per step.
 
@@ -23,15 +25,15 @@
   N['memory-poker'] = {
     lines: [
       { id: 'open', say: 'Players. Your next game is... Memory Poker.', show: 'title' },
-      { id: 'premise', say: 'In this game, there is no luck. Only memory. And the cost of forgetting.' },
-      { id: 'cards', say: '{cards|card} will appear on the screen, face up. You have {memorizeSec|second} to remember every one.', show: 'steps' },
-      { id: 'hidden', say: 'Then the cards turn face down. Each one hides behind a letter. Three shared cards remain in the open.', show: 'steps' },
-      { id: 'pick', say: 'From memory alone, choose the two letters that complete your strongest poker hand. You have {pickSec|second}.', show: 'steps' },
-      { id: 'hands', say: 'The stronger your hand, the more you earn. A pair pays {pair|ticket}. A flush, {flush|ticket}. A straight flush, {straightFlush|ticket}.', show: 'score' },
-      { id: 'first', say: 'The best hand of the round earns {first|ticket} more.', show: 'score', if: 'first' },
-      { id: 'perfect', say: 'Find the strongest hand the cards allowed, and the House adds {perfect|ticket}.', show: 'score', if: 'perfect' },
-      { id: 'rounds', say: 'There will be {rounds|round}. Remember carefully. The House does not forget.' },
-      { id: 'begin', say: 'Let the game... begin.' }
+      { id: 'premise', say: 'In this game, there is no luck. Only memory. And the cost of forgetting.', scene: 'premise' },
+      { id: 'cards', say: '{cards|card} will appear on the screen, face up. You have {memorizeSec|second} to remember every one.', scene: 'deal', show: 'steps' },
+      { id: 'hidden', say: 'Then the cards turn face down. Each one hides behind a letter. Three shared cards remain in the open.', scene: 'hidden', show: 'steps' },
+      { id: 'pick', say: 'From memory alone, choose the two letters that complete your strongest poker hand. You have {pickSec|second}.', scene: 'pick', show: 'steps' },
+      { id: 'hands', say: 'The stronger your hand, the more you earn. A pair pays {pair|ticket}. A flush, {flush|ticket}. A straight flush, {straightFlush|ticket}.', scene: 'hands', show: 'score' },
+      { id: 'first', say: 'The best hand of the round earns {first|ticket} more.', scene: 'first', show: 'score', if: 'first' },
+      { id: 'perfect', say: 'Find the strongest hand the cards allowed, and the House adds {perfect|ticket}.', scene: 'perfect', show: 'score', if: 'perfect' },
+      { id: 'rounds', say: 'There will be {rounds|round}. Remember carefully. The House does not forget.', scene: 'rounds' },
+      { id: 'begin', say: 'Let the game... begin.', scene: 'begin' }
     ],
     phone: [
       'Memorize the cards on the TV.',

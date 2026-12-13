@@ -82,13 +82,13 @@
     out = out.replace(/(^|[^.][.!?]\s+)([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); });
     return { text: out, used: used };
   }
-  /* The lines for a game with its settings filled in: [{id, text, show, uses: [keys]}] */
+  /* The lines for a game with its settings filled in: [{id, text, show, scene, uses: [keys]}] */
   function lines(game, settings, nPlayers) {
     var S = SCRIPTS && SCRIPTS[game]; if (!S) return [];
     var f = facts(game, settings, nPlayers);
     return (S.lines || []).filter(function (L) { return !L.if || !!f[L.if]; }).map(function (L) {
       var r = fill(L.say, f);
-      return { id: L.id, text: r.text, show: L.show || '', uses: r.used };
+      return { id: L.id, text: r.text, show: L.show || '', scene: L.scene || '', uses: r.used };
     });
   }
   function phoneSteps(game) { var S = SCRIPTS && SCRIPTS[game]; return (S && S.phone) || []; }

@@ -619,3 +619,146 @@ details.nar-lines li .btn{flex:none}
 .board .delta{font-size:max(12px,30cqh)}
 /* short screens (a phone held sideways): drop the per-game line so names can be bigger */
 @media (max-height:520px){.tv-board .board .games{display:none}.tv-board .board .nm{font-size:60cqh}.tv-board .board .delta{font-size:max(13px,34cqh)}}
+
+/* ---------- Animated explainers (core/explainer.js, narration/scenes.js) ----------
+   TV intro for a game with scenes: a game badge at the top, a flat diagram that builds up step by step,
+   the narrator's words as a subtitle. Items with style="--d:N" start N steps (0.15 s) into the line. */
+.nar.xp{gap:1.6vh}
+.nar.xp::before{background:radial-gradient(ellipse at 50% 45%,rgba(46,74,115,.35),transparent 65%),radial-gradient(ellipse at 50% 110%,rgba(255,70,85,.14),transparent 60%),repeating-linear-gradient(0deg,rgba(236,232,225,.018) 0 1px,transparent 1px 6vh),repeating-linear-gradient(90deg,rgba(236,232,225,.018) 0 1px,transparent 1px 6vh)}
+.xp [style*="--d"]{animation-delay:calc(var(--d) * .15s);animation-fill-mode:both}
+.xp-badge{flex:none;align-self:center;display:flex;flex-direction:column;align-items:center;gap:.4vh;padding:1vh 3vw 1.2vh;background:#1A2530;border:1px solid rgba(255,70,85,.6);border-top:.5vh solid #FF4655;clip-path:var(--cut);animation:xpDown .6s ease-out both}
+.xp-badge span{font:700 clamp(12px,2vh,34px) var(--mono);letter-spacing:.24em;text-transform:uppercase;color:#FF4655}
+.xp-badge b{font:400 clamp(22px,4.6vh,80px)/1 var(--display);text-transform:uppercase;letter-spacing:.03em}
+.xp-is-title .xp-badge{visibility:hidden}
+.xp-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+.xp-scene{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3.4vh;position:relative}
+.xp-cap{flex:none;display:flex;justify-content:center}
+.xp .nar-line{max-width:82vw;text-align:center;font:600 clamp(16px,4.2vh,72px)/1.3 var(--body);background:rgba(8,12,17,.72);padding:1vh 2.4vw;color:#fff;text-shadow:0 .2vh .4vh #000;animation:xpCap .5s ease-out both}
+.xp-is-title .nar-line{background:none}
+.xp-tag{font:700 clamp(12px,2.1vh,36px) var(--mono);letter-spacing:.2em;text-transform:uppercase;color:#8B98A5;align-self:center;margin-right:1vw}
+.xp-tag.red{color:#fff;background:#FF4655;padding:.3vh 1vh;margin:0}
+.xp-note{font:600 clamp(13px,2.8vh,48px) var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#8B98A5;animation:xpFade .6s ease-out both}
+
+/* cards */
+.xp{--cw:12vh}
+.xc{width:var(--cw);aspect-ratio:5/7;background:#ECE8E1;color:#0F1923;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;box-shadow:0 .8vh 1.6vh rgba(0,0,0,.45);flex:none}
+.xc.red{color:#D7283C}
+.xc b{font:400 calc(var(--cw)*.42)/1 var(--display)}
+.xc i{font-style:normal;font-size:calc(var(--cw)*.34);line-height:1}
+.xc u{position:absolute;left:.6vh;top:.3vh;text-decoration:none;font:700 calc(var(--cw)*.17) var(--mono);color:#FF4655}
+.xc.back{background:repeating-linear-gradient(135deg,#5C1F27 0 1vh,#BD3944 1vh 2vh);color:#fff;border:.2vh solid rgba(255,255,255,.3)}
+.xc.back span{font:400 calc(var(--cw)*.46)/1 var(--display);text-shadow:0 .3vh .6vh rgba(0,0,0,.6)}
+.xc.deal{animation:xpDeal .55s cubic-bezier(.2,.8,.3,1.2) both}
+.xc.drop{animation:xpDrop .5s ease-out both}
+.xc.idle{animation:xpDim .5s ease-out both}
+.xc.chosen{animation:xpChosen .5s ease-out both}
+.xc.best{animation:xpBest .6s ease-out both}
+.xc.dim{opacity:.32}
+.xc.fan{position:absolute;left:50%;top:50%;margin:calc(var(--cw)*-.7) 0 0 calc(var(--cw)*-.5);animation:xpFan .8s cubic-bezier(.2,.8,.3,1.1) both}
+.xf{width:var(--cw);aspect-ratio:5/7;perspective:120vh;flex:none}
+.xf-in{position:relative;width:100%;height:100%;transform-style:preserve-3d;animation:xpFlip .7s ease-in-out both;animation-delay:calc(var(--d,0) * .15s)}
+.xf .xc{position:absolute;inset:0;width:100%;backface-visibility:hidden}
+.xf .f-back{transform:rotateY(180deg)}
+.xf.reveal .xf-in{animation-name:xpReveal;animation-delay:calc((var(--d) + 3) * .15s)}
+.xf.rise{animation:xpRise .6s ease-out both}
+.xp-grid{display:grid;grid-template-columns:repeat(4,var(--cw));gap:1.8vh}
+.xp-row{display:flex;gap:1.4vh;align-items:center}
+.xp-split{display:flex;align-items:center;gap:7vw}
+
+/* Memory Poker scenes */
+.xp-premise .xp-versus{display:flex;align-items:center;gap:6vw}
+.xp-word{font:400 13vh/1 var(--display);text-transform:uppercase;position:relative;animation:xpPop .5s ease-out both}
+.xp-word.struck{color:#8B98A5}
+.xp-word.struck i{position:absolute;left:-4%;right:-4%;top:48%;height:1.4vh;background:#FF4655;transform-origin:left;animation:xpLine .4s ease-out both}
+.xp-word.lit{color:#FF4655;text-shadow:0 0 4vh rgba(255,70,85,.55)}
+.xp-bigcard{--cw:24vh;animation:xpSpin 1s ease-out both}
+.xp-clock{width:26vh;height:26vh;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;animation:xpPop .5s ease-out both}
+.xp-clock svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.xp-clock circle{fill:none;stroke:rgba(236,232,225,.14);stroke-width:5}
+.xp-clock circle.run{stroke:#FF4655;stroke-dasharray:100;animation:xpDrain 7s linear both;animation-delay:calc(var(--d,0) * .15s + .5s)}
+.xp-clock b{font:400 11vh/1 var(--display)}
+.xp-clock span{font:700 2.2vh var(--mono);letter-spacing:.2em;text-transform:uppercase;color:#8B98A5}
+.xp-hidden .xp-grid{margin-top:1vh}
+.xp-shared{animation:xpFade .4s ease-out both}
+.xp-shared.small{--cw:6.5vh}
+.xp-first{gap:2.6vh}
+.xp-example{position:absolute;left:0;top:0;display:flex;align-items:center;gap:1.2vw;animation:xpFade .5s ease-out both}
+.xp-example .portrait{width:7.5vh;height:10vh}
+.xp-example b{font:400 4vh var(--display);text-transform:uppercase}
+.xp-pick{--cw:10.5vh}
+.xp-hand{position:relative;padding:1.4vh 1.4vh;background:rgba(26,37,48,.85);border:1px solid var(--line);animation:xpFade .4s ease-out both}
+.xp-result{position:absolute;left:100%;margin-left:2vw;white-space:nowrap;font:400 5vh/1 var(--display);text-transform:uppercase;background:#FF4655;color:#fff;padding:1vh 1.6vw;clip-path:var(--cut);animation:xpSlam .45s cubic-bezier(.2,.8,.3,1.3) both}
+.xp-ladder{display:flex;flex-direction:column;gap:1.1vh;width:min(84vw,150vh)}
+.xp-rung{display:grid;grid-template-columns:30vh 1fr 9vh;align-items:center;gap:2vw;font:600 3.4vh var(--body);color:#8B98A5;animation:xpSlide .45s ease-out both}
+.xp-rung i{height:3.2vh;width:var(--w);background:#3A4A58;transform-origin:left;animation:xpGrow .7s ease-out both;animation-delay:calc((var(--d) + 2) * .15s)}
+.xp-rung b{font:400 4vh var(--display);text-align:right;color:#ECE8E1}
+.xp-rung.hot{color:#fff}
+.xp-rung.hot i{background:linear-gradient(90deg,#BD3944,#FF4655);box-shadow:0 0 2vh rgba(255,70,85,.45)}
+.xp-rung.hot b{color:#FF4655}
+.xp-duel{display:flex;align-items:center;gap:5vw}
+.xp-vs{font:400 9vh var(--display);color:#FF4655;animation:xpSlam .45s ease-out both}
+.xp-player{position:relative;display:flex;flex-direction:column;align-items:center;gap:1vh;padding:2vh 2.4vw 1.6vh;background:rgba(26,37,48,.85);border:1px solid var(--line);min-width:34vh;animation:xpRise .5s ease-out both}
+.xp-player.win{border-color:#FF4655;box-shadow:0 0 4vh rgba(255,70,85,.3)}
+.xp-player .portrait{width:10.5vh;height:14vh}
+.xp-player>b{font:400 3.6vh var(--display);text-transform:uppercase}
+.xp-mini{display:flex;gap:1vh;--cw:7vh}
+.xp-player em{font:600 3vh var(--body);font-style:normal;color:#8B98A5}
+.xp-player.win em{color:#fff}
+.xp-player strong{font:400 5vh/1 var(--display);color:#F5C451}
+.xp-crown{position:absolute;top:-2.2vh;left:50%;transform:translateX(-50%);white-space:nowrap;font:700 2.2vh var(--mono);letter-spacing:.2em;text-transform:uppercase;background:#FF4655;color:#fff;padding:.5vh 1.4vh;animation:xpCrown .5s ease-out both}
+.xp-earn{display:flex;gap:1.4vh;min-height:5vh;align-items:center}
+.xp-pips{display:grid;grid-template-columns:repeat(6,2.2vh);gap:.9vh .7vh}
+.xp-pips i{width:1.7vh;height:1.7vh;background:#F5C451;transform:rotate(45deg);animation:xpPip .3s ease-out both;box-shadow:0 0 1vh rgba(245,196,81,.5)}
+.xp-pips.bonus i{background:#FF4655;box-shadow:0 0 1vh rgba(255,70,85,.7)}
+.xp-perfect .xp-grid{--cw:11vh}
+.xp-stamp{display:flex;flex-direction:column;align-items:center;gap:1vh;padding:3vh 3vw;border:.6vh solid #FF4655;color:#FF4655;transform:rotate(-6deg);animation:xpStamp .45s cubic-bezier(.2,.8,.3,1.2) both}
+.xp-stamp span{font:700 2.6vh var(--mono);letter-spacing:.2em;text-transform:uppercase}
+.xp-stamp b{font:400 14vh/1 var(--display)}
+.xp-stamp small{font:600 2.4vh var(--body);color:#ECE8E1}
+.xp-timeline{position:relative;width:min(80vw,150vh);display:grid;grid-template-columns:repeat(var(--n),1fr)}
+.xp-line{position:absolute;left:0;right:0;top:3vh;height:.5vh;background:rgba(236,232,225,.3);transform-origin:left;animation:xpGrow 1s ease-out both}
+.xp-node{display:flex;flex-direction:column;align-items:center;gap:1.4vh;animation:xpRise .5s ease-out both}
+.xp-node i{width:4.4vh;height:4.4vh;margin-top:.8vh;background:#1A2530;border:.5vh solid #FF4655;transform:rotate(45deg)}
+.xp-node:nth-child(2) i{background:#FF4655;animation:xpGlow 1.6s ease-in-out infinite}
+.xp-node b{font:400 5vh var(--display);text-transform:uppercase}
+.xp-node small{font:600 2.4vh var(--mono);letter-spacing:.14em;text-transform:uppercase;color:#8B98A5}
+.xp-scene.xp-begin .xp-fan{position:relative;width:60vh;height:30vh}
+.xp-scene.xp-begin{gap:0}
+.xp-go{font:400 22vh/1 var(--display);text-transform:uppercase;color:#FF4655;text-shadow:0 0 6vh rgba(255,70,85,.5);animation:xpSlam .5s cubic-bezier(.2,.8,.3,1.3) both}
+
+/* the title card, shared by every game with scenes */
+.xp-title{display:flex;flex-direction:column;align-items:center;gap:2vh;position:relative}
+.xp-t-kick{font:700 clamp(14px,3vh,50px) var(--mono);letter-spacing:.4em;text-transform:uppercase;color:#8B98A5;animation:xpFade .8s ease-out both}
+.xp-t-slash{position:absolute;inset:-6vh -12vw;pointer-events:none}
+.xp-t-slash i{position:absolute;left:0;right:0;height:1.4vh;background:#FF4655;transform-origin:left;transform:skewY(-4deg);animation:xpSweep .6s cubic-bezier(.7,0,.2,1) both}
+.xp-t-slash i:first-child{top:30%}
+.xp-t-slash i:last-child{top:72%;height:.6vh;background:#ECE8E1;transform-origin:right}
+.xp .xp-t-name{color:#ECE8E1;margin:0;font-size:clamp(60px,20vh,340px);text-align:center;text-shadow:0 1vh 4vh rgba(0,0,0,.6);animation:xpTitle .9s cubic-bezier(.2,.8,.2,1) both;position:relative}
+.xp-t-sub{font:400 5vh var(--display);text-transform:uppercase;color:#fff;background:#FF4655;padding:.6vh 2vw;clip-path:var(--cut);animation:xpSlam .45s ease-out both}
+
+@keyframes xpDown{from{opacity:0;transform:translateY(-3vh)}}
+@keyframes xpCap{from{opacity:0;transform:translateY(1.5vh)}}
+@keyframes xpFade{from{opacity:0}}
+@keyframes xpPop{from{opacity:0;transform:scale(.6)}}
+@keyframes xpDeal{from{opacity:0;transform:translate(0,-45vh) rotate(-25deg)}}
+@keyframes xpDrop{from{opacity:0;transform:translateY(-6vh)}}
+@keyframes xpDim{to{opacity:.35;filter:grayscale(.6)}}
+@keyframes xpChosen{to{transform:translateY(-1.4vh);box-shadow:0 0 0 .6vh #fff,0 0 4vh rgba(255,70,85,.9)}}
+@keyframes xpBest{to{box-shadow:0 0 0 .6vh #FF4655,0 0 4vh rgba(255,70,85,.8)}}
+@keyframes xpFlip{from{transform:rotateY(0)}to{transform:rotateY(180deg)}}
+@keyframes xpReveal{from{transform:rotateY(180deg)}to{transform:rotateY(360deg)}}
+@keyframes xpRise{from{opacity:0;transform:translateY(12vh)}}
+@keyframes xpFan{from{opacity:0;transform:translateY(30vh)}to{transform:translateX(var(--x)) rotate(var(--r))}}
+@keyframes xpLine{from{transform:scaleX(0)}}
+@keyframes xpSpin{from{opacity:0;transform:rotateY(180deg) scale(.6)}}
+@keyframes xpDrain{from{stroke-dashoffset:0}to{stroke-dashoffset:100}}
+@keyframes xpSlam{from{opacity:0;transform:scale(2.2)}}
+@keyframes xpSlide{from{opacity:0;transform:translateX(-4vw)}}
+@keyframes xpGrow{from{transform:scaleX(0)}}
+@keyframes xpCrown{from{opacity:0;transform:translate(-50%,-3vh)}}
+@keyframes xpPip{from{opacity:0;transform:rotate(45deg) scale(2.4)}}
+@keyframes xpStamp{from{opacity:0;transform:rotate(-6deg) scale(2.5)}}
+@keyframes xpGlow{50%{box-shadow:0 0 3vh #FF4655}}
+@keyframes xpSweep{from{transform:skewY(-4deg) scaleX(0)}}
+@keyframes xpTitle{from{opacity:0;letter-spacing:.4em;filter:blur(1vh)}}
+@media (prefers-reduced-motion:reduce){.xp *,.xp-badge,.xp .nar-line{animation:none!important}.xc.idle,.xc.dim{opacity:.35}}

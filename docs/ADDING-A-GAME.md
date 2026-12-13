@@ -32,6 +32,11 @@ and a `FACTS` function in `core/narrator.js` that reads the numbers its lines qu
 plus the scoring rows. Add a case to `tests/narrator.test.js` that checks those numbers against the
 game's own scoring function. Games without a script start straight away.
 
+For an animated explainer (like Memory Poker's), add a scene function per line to `narration/scenes.js`
+and name it on the line with `scene: '<name>'`. The first line's `show: 'title'` gets the shared title card.
+Scenes are plain HTML strings built from the helpers in `core/explainer.js` (cards, flips, ticket pips,
+guest faces) with CSS animations staggered by `style="--d:N"`. Once a game has scenes, every line uses them.
+
 ## The `ctx` object
 
 | Member | Purpose |

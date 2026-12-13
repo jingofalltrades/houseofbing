@@ -97,13 +97,15 @@
     TVN.n = NS.intro.n; TVN.done = false; TVN.i = NS.intro.from || 0;
     if (TVN.player) TVN.player.stop();
     var ls = introLines(it);
-    TVN.player = new NAR.Player({ game: it.game, onLine: function (i) { TVN.i = i; sched(); }, onEnd: function () { TVN.done = true; sched(); } });
+    TVN.player = new NAR.Player({ game: it.game, onLine: function (i, L) { TVN.i = i; if (window.HOBExplainer && HOBExplainer.has(it.game)) HOBExplainer.hit(L.show === 'title' || L.scene === 'title' ? 'boom' : 'step'); sched(); }, onEnd: function () { TVN.done = true; sched(); } });
     TVN.player.play(ls, TVN.i);
   }
   function tvIntroHTML(it) {
     var ls = introLines(it), i = Math.max(0, Math.min(TVN.i, ls.length - 1)), L = ls[i] || { text: '', show: '' }, f = introFacts(it);
     var steps = NAR.phoneSteps(it.game), stepsHTML = '<ol class="nar-steps">' + steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol>';
     var show = TVN.done ? 'end' : L.show, gn = gameNumber(it), say, panel = '';
+    var XP = window.HOBExplainer;
+    if (XP && XP.has(it.game) && !TVN.done) return tvExplainerHTML(it, ls, i, L, f, gn);
     if (show === 'end') { say = stepsHTML + '<p class="nar-wait">Waiting for the host to begin.</p>'; panel = '<div class="tv-sub">How you score</div>' + scoreTable(f.rows, 'nar-score'); }
     else {
       say = (show === 'title' ? '<div class="nar-big">' + esc(it.title) + '</div>' : '') + '<p class="nar-line" data-i="' + i + '">' + esc(L.text) + '</p>';
@@ -113,6 +115,20 @@
     var pips = ls.map(function (x, j) { return '<i class="' + (TVN.done || j < i ? 'done' : j === i ? 'on' : '') + '"></i>'; }).join('');
     return '<div class="nar nar-' + (show || 'plain') + '">' + tvHead('How to play' + (gn ? ' · ' + gn : ''), esc(it.title)) +
       '<div class="nar-stage' + (panel ? ' has-panel' : '') + '"><div class="nar-say">' + say + '</div>' + (panel ? '<aside class="nar-panel">' + panel + '</aside>' : '') + '</div>' +
+      '<div class="nar-foot"><div class="nar-pips">' + pips + '</div>' + (NAR.prefs().sound !== 'off' && NAR.isBlocked() ? '<span class="nar-hint">Click the screen once to let the narrator speak</span>' : '') + '</div></div>';
+  }
+  /* Animated explainer (core/explainer.js, narration/scenes.js): a badge with the game's name, the
+     line's scene, and the narrator's words as a subtitle. The two example players are the first
+     two guests at the table, so the example uses real faces. */
+  function tvExplainerHTML(it, ls, i, L, f, gn) {
+    var players = PL.slice().sort(function (a, b) { return (a.joinedAt || 0) - (b.joinedAt || 0) || String(a.id).localeCompare(String(b.id)); }).slice(0, 2);
+    var stage = HOBExplainer.html(it.game, L, f, { players: players, face: function (p) { return face(p, 'tile'); }, title: it.title, gameNo: gn });
+    var pips = ls.map(function (x, j) { return '<i class="' + (j < i ? 'done' : j === i ? 'on' : '') + '"></i>'; }).join('');
+    var isTitle = (L.scene || (L.show === 'title' ? 'title' : '')) === 'title';
+    return '<div class="nar xp' + (isTitle ? ' xp-is-title' : '') + '" data-line="' + i + '">' +
+      '<div class="xp-badge"><span>How to play' + (gn ? ' · ' + esc(gn) : '') + '</span><b>' + esc(it.title) + '</b></div>' +
+      '<div class="xp-stage">' + stage + '</div>' +
+      '<div class="xp-cap"><p class="nar-line" data-i="' + i + '">' + esc(L.text) + '</p></div>' +
       '<div class="nar-foot"><div class="nar-pips">' + pips + '</div>' + (NAR.prefs().sound !== 'off' && NAR.isBlocked() ? '<span class="nar-hint">Click the screen once to let the narrator speak</span>' : '') + '</div></div>';
   }
   function gameNumber(it) {

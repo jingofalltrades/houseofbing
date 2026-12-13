@@ -1,6 +1,6 @@
 // Browser run of the narrated game intros against the in-memory Firebase stand-in. Needs Playwright.
 // Run: node tests/e2e-intro.js   (OUT=dir to keep screenshots)
-// Host starts the night; the TV plays Memory Poker's intro (one line has a recording, the rest are text),
+// Host starts the night; the TV plays Memory Poker's animated explainer (one line has a recording, the rest are text),
 // the phone shows the short how-to card, host replays from a line and starts the game. A game with the
 // intro switched off starts straight away. narrator.html lists the lines and finds the recording.
 const { chromium } = require('playwright');
@@ -78,10 +78,12 @@ function wav(sec) {
   const hi = hostLines.findIndex(t => /A pair pays two tickets/.test(t)); if (hi < 0) fail('host line list ' + hostLines.join(' | '));
   await host.click('.nar-lines summary');
   await host.click('[data-act=intro-from][data-i="2"]');
-  await tvp.waitForSelector('.nar-panel .nar-steps'); await tvp.waitForTimeout(1200);
+  await tvp.waitForSelector('.xp-scene[data-scene=deal] .xc.deal'); await tvp.waitForTimeout(1200);
+  if ((await tvp.$$('.xp-scene .xp-grid .xc')).length !== 8) fail('deal scene cards');
   await tvp.screenshot({ path: path.join(OUT, 'intro-tv-steps.png') });
   await host.click('[data-act=intro-from][data-i="' + hi + '"]');
-  await tvp.waitForSelector('.nar-panel .nar-score'); await tvp.waitForTimeout(1200);
+  await tvp.waitForSelector('.xp-scene[data-scene=hands]'); await tvp.waitForTimeout(1200);
+  const rung = await tvp.$$eval('.xp-rung.hot', r => r.map(x => x.textContent)); if (rung.length !== 3 || !/One pair\+2/.test(rung.join('|'))) fail('hands scene ' + rung);
   await tvp.screenshot({ path: path.join(OUT, 'intro-tv-score.png') });
   await host.click('[data-act=intro-from][data-i="0"]'); await tvp.waitForSelector('.nar-big'); await tvp.waitForTimeout(900);
   await tvp.screenshot({ path: path.join(OUT, 'intro-tv-title.png') });

@@ -479,7 +479,8 @@
     } else if (which === 'story') {
       $('#pv-story').innerHTML = '<div class="card story"><div class="h3" style="margin-top:0">Interlude</div><h2>' + esc(it.title) + '</h2><p class="pre">' + esc(it.text || '') + '</p></div>';
     } else if (which === 'end') {
-      $('#pv-end').innerHTML = '<div class="card"><h2>Final standings</h2><p>' + CURRENCY + ' earned across the night.</p>' + standingsHTML(null, 0, myId) + '</div>';
+      $('#pv-end').innerHTML = '<div class="card"><h2>Final standings</h2><p>' + CURRENCY + ' earned across the night.</p>' + standingsHTML(null, 0, myId) +
+        (myId && PL.some(function (p) { return p.id === myId; }) && window.HOBExport ? '<div class="row" style="margin-top:12px"><button class="btn" data-ex="card" data-id="' + esc(myId) + '">Save my player card</button></div>' : '') + '</div>';
     }
     showScreen(which);
   }
@@ -497,7 +498,7 @@
       btns = '<div style="flex-basis:100%"><div class="h3" style="margin-top:0">Final reveal on the TV</div><p class="hint" style="margin:0 0 8px">' +
         (RV.on ? 'Revealed ' + sh + ' of ' + nP + '. ' + (sh >= nP ? 'Everyone is shown.' : 'Next up: place ' + (nP - sh) + ' from the top.') : 'The TV shows the final standings. Hide them all, then reveal one place at a time from last to first.') + '</p></div>' +
         '<button class="btn" data-act="rv-start">Hide all</button><button class="btn" data-act="rv-next"' + (!RV.on || sh >= nP ? ' disabled' : '') + '>Reveal next</button><button class="btn ghost" data-act="rv-end">Show all</button>' +
-        '<button class="btn ghost" data-act="back-lobby">Back to lobby, keep players</button>';
+        '<button class="btn ghost" data-act="back-lobby">Back to lobby, keep players</button>' + keepsakesHTML();
     } else {
       var nk = nextKey(NS.key), nt = nk ? itemByKey(nk).title : null;
       var nextLabel = nk ? 'Next: ' + esc(nt) : 'End the night';
@@ -525,6 +526,20 @@
       recoveryHTML(it) +
       (its.length ? '<div class="h3">Lineup. Tap Run now to change course.</div><ul class="plist">' + list + '</ul>' : '');
     $('#game-host').hidden = !(RUN && isHost && NS.phase === 'running');
+  }
+
+  /* Keepsakes (core/export.js): the final standings poster and player cards as JPEG, PDF or print. */
+  function keepsakesHTML() {
+    if (!window.HOBExport) return '';
+    return '<div style="flex-basis:100%"><div class="h3">Keepsakes</div><p class="hint" style="margin:0 0 8px">Save the final standings and a player card for each guest as images or a PDF, or print them. On an iPhone or iPad, Save image goes to Photos. Single cards are on the Players tab.</p></div>' +
+      '<button class="btn" data-ex="standings">Final standings</button><button class="btn" data-ex="cards">All player cards</button>';
+  }
+  function exportData() {
+    return { rows: BOARD.standings(PL, SC, {}), photo: function (id) { var ph = PH[id]; return ph && ph.url; }, room: ROOM, currency: CURRENCY };
+  }
+  function onExportClick(e) {
+    var b = e.target.closest('[data-ex]'); if (!b || !window.HOBExport || b.closest('#export')) return;
+    HOBExport.open(b.dataset.ex, exportData(), b.dataset.id);
   }
 
   function fieldHTML(it, f, v) {
@@ -563,11 +578,13 @@
     ul.innerHTML = standingsList(null).map(function (p) {
       return '<li><div class="who-row">' + face(p) + '<div><div class="who">' + esc(p.name) + (p.bot ? '<span class="tag">BOT</span>' : '') + '</div><div class="meta">' + p.pts + ' ' + CURRENCY + '</div></div></div><div class="adj">' +
         [-5, -1, 1, 5].map(function (d) { return '<button class="btn ghost sm" data-act="adj" data-id="' + esc(p.id) + '" data-d="' + d + '" aria-label="' + (d < 0 ? 'Minus ' + (-d) : 'Plus ' + d) + '">' + (d < 0 ? '−' + (-d) : '+' + d) + '</button>'; }).join('') +
+        (window.HOBExport ? '<button class="btn ghost sm" data-ex="card" data-id="' + esc(p.id) + '" aria-label="Player card for ' + esc(p.name) + '">Card</button>' : '') +
         '<button class="btn ghost sm" data-act="rm" data-id="' + esc(p.id) + '" aria-label="Remove player">✕</button></div></li>';
     }).join('') || '<li><span class="hint">Nobody has joined yet. Add test bots to rehearse.</span></li>';
   }
   function buildPlayersTab() {
-    $('#sub-players').innerHTML = '<div class="card"><h2>Players</h2><div class="row" style="margin-bottom:8px"><input id="botn" type="number" min="1" max="20" value="12" style="width:84px" aria-label="Number of test bots"><button class="btn ghost sm" data-act="addbots">Add test bots</button><button class="btn ghost sm" data-act="clearbots">Remove bots</button></div><p class="hint">Bots take part in games so you can rehearse scoring with a full table.</p><ul class="plist" id="pl-list"></ul><div class="row" style="margin-top:14px"><button class="btn ghost sm" data-act="reset-night" id="resetbtn">Reset the night and all scores</button></div></div>';
+    $('#sub-players').innerHTML = '<div class="card"><h2>Players</h2><div class="row" style="margin-bottom:8px"><input id="botn" type="number" min="1" max="20" value="12" style="width:84px" aria-label="Number of test bots"><button class="btn ghost sm" data-act="addbots">Add test bots</button><button class="btn ghost sm" data-act="clearbots">Remove bots</button></div><p class="hint">Bots take part in games so you can rehearse scoring with a full table.</p>' +
+      (window.HOBExport ? '<div class="row" style="margin-bottom:8px"><button class="btn ghost sm" data-ex="standings">Standings image or PDF</button><button class="btn ghost sm" data-ex="cards">All player cards</button></div>' : '') + '<ul class="plist" id="pl-list"></ul><div class="row" style="margin-top:14px"><button class="btn ghost sm" data-act="reset-night" id="resetbtn">Reset the night and all scores</button></div></div>';
   }
 
   /* ---------- invites ---------- */
@@ -796,6 +813,7 @@
     document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
     $('#subtabs').addEventListener('click', function (e) { var b = e.target.closest('[data-sub]'); if (b) { sub = b.dataset.sub; sched(); } });
     $('#big').addEventListener('click', function () { $('#big').hidden = true; });
+    document.addEventListener('click', onExportClick);
     if (isTV) {
       // a keyboard or presentation clicker on the TV steps through the intro on this screen
       document.addEventListener('keydown', function (e) {

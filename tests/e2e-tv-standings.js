@@ -5,12 +5,13 @@
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), os = require('os');
 // TV=WIDTHxHEIGHT runs the TV at another size, e.g. TV=1180x820 for an iPad held sideways
+// BOTS=N sets how many bots join besides the guest on a phone (default 12)
 const tvSize = () => { const m = (process.env.TV || '1600x900').split('x').map(Number); return { width: m[0], height: m[1] }; };
 const ROOT = path.join(__dirname, '..'), OUT = process.env.OUT || os.tmpdir();
 const fake = fs.readFileSync(path.join(__dirname, 'fake-firebase.js'), 'utf8');
 const qr = `window.qrcode=function(){return{addData(){},make(){},createDataURL(){return 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}}}`;
 const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
-const BOTS = 12, N = BOTS + 1; // bots plus one guest on a phone
+const BOTS = Number(process.env.BOTS) || 12, N = BOTS + 1; // bots plus one guest on a phone (BOTS=1 for a two-guest night)
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } });
@@ -25,6 +26,7 @@ const BOTS = 12, N = BOTS + 1; // bots plus one guest on a phone
       if (fs.existsSync(p)) return r.fulfill({ body: fs.readFileSync(p), contentType: p.endsWith('.js') ? 'text/javascript' : p.endsWith('.css') ? 'text/css' : 'text/html' });
       return r.fulfill({ status: 404, body: '' });
     }
+    if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u)) return r.continue().catch(() => r.abort()); // the real fonts, so text widths match the party
     return r.abort();
   });
   const errs = [];
@@ -62,7 +64,19 @@ const BOTS = 12, N = BOTS + 1; // bots plus one guest on a phone
   await host.evaluate(() => { const r = firebase.database().ref('rooms/TEST/night/plan'); return r.once('value').then(s => { const p = s.val(); p.items.forEach(i => { if (i.game === 'fragments') i.settings = Object.assign(i.settings || {}, { questions: 3 }); }); return r.set(p); }); });
   // host buttons inside a game, tried in this order until the TV shows the round's standings
   const ORDER = ['reveal', 'score', 'nextbook', 'step-next', 'vote', 'discuss', 'end', 'skip', 'skipfrag', 'next', 'q0', 'memorize', 'start'];
-  const titles = [];
+  const titles = [], shotRound = {};
+  /* Nothing in a row may spill past the row (the overall board's per-game line may be cut; a round's line may not), and the last item keeps clear of the arrow tip on the right.
+     Names may end in an ellipsis, but a whole row of cut-off text means the row is the wrong shape. */
+  const fits = async (what, rowSel, lastSel) => {
+    const bad = await tv.$$eval(rowSel, (els, last) => els.map(li => {
+      const r = li.getBoundingClientRect(), e = li.querySelector(last), out = [];
+      if (e) { const rg = document.createRange(); rg.selectNodeContents(e); const q = rg.getBoundingClientRect(); /* the text, not the padding */ if (q.width && r.right - q.right < 12) out.push('right edge ' + Math.round(r.right - q.right) + 'px'); }
+      const nm = li.querySelector('.nm'); if (nm && nm.scrollWidth > nm.clientWidth + 1 && nm.textContent.trim().length < 8) out.push('short name cut: ' + nm.textContent.trim());
+      const gm = li.querySelector('.games'); if (gm && li.closest('#tv-game') && gm.scrollWidth > gm.clientWidth + 1) out.push('line under name cut: ' + gm.textContent.trim());
+      return out.join(', ');
+    }).filter(Boolean), lastSel);
+    if (bad.length) fail(what + ': ' + bad.join(' | '));
+  };
   for (let g = 0; g < 5; g++) {
     await host.waitForSelector('[data-act=intro-start]'); await host.click('[data-act=intro-start]');
     await host.waitForSelector('#game-host [data-act]');
@@ -76,7 +90,9 @@ const BOTS = 12, N = BOTS + 1; // bots plus one guest on a phone
         // the host panel redraws on its own, so click by selector, not by the handle found above
         if (el && await el.isVisible().catch(() => false)) { await host.click(sel, { timeout: 3000 }).catch(() => { }); clicked = true; break; }
       }
-      await host.waitForTimeout(clicked ? 1700 : 400);
+      await host.waitForTimeout(clicked ? 500 : 400);
+      if (!shotRound[g] && await tv.$('#tv-game .tv-round li')) { shotRound[g] = 1; await tv.screenshot({ path: path.join(OUT, 'tvs-reveal-' + g + '.png') }); await fits('reveal list', '#tv-game .tv-round li:not(.more)', '.gain'); const low = await tv.$eval('#tv-game .tv-round', ul => Math.round(ul.lastElementChild.getBoundingClientRect().bottom - innerHeight)); if (low > 0) fail('reveal list runs ' + low + 'px off the bottom'); }
+      if (clicked) await host.waitForTimeout(1200);
       if (!clicked) await tv.waitForTimeout(400);
     }
     if (!seen) { fail(title + ': no standings on the TV after a round'); await tv.screenshot({ path: path.join(OUT, 'tvs-stuck-' + g + '.png') }); }
@@ -85,6 +101,7 @@ const BOTS = 12, N = BOTS + 1; // bots plus one guest on a phone
       const n = await boardRows(), pt = await portraits();
       if (n !== N) fail(title + ': round standings rows ' + n);
       if (pt.all !== N || pt.photos !== 1) fail(title + ': round standings portraits ' + JSON.stringify(pt));
+      await fits(title + ' round standings', '#tv .tv-board .board li', '.tot');
       const kick = await tv.textContent('#tv-game .tv-kicker');
       console.log(title, 'round standings ok ·', kick.trim());
       // the guest's phone shows where they stand in the game, with every player's tickets from it
@@ -107,6 +124,7 @@ const BOTS = 12, N = BOTS + 1; // bots plus one guest on a phone
     await tv.waitForTimeout(5000);
     const h1 = await hiddenRows(), n1 = await boardRows(), deltas = await tv.$$eval('#tv-shell .board .delta', e => e.length);
     if (h1 || n1 !== N) fail(title + ': overall board after animation hidden ' + h1 + ' rows ' + n1);
+    await fits(title + ' overall board', '#tv .tv-board .board li', '.tot');
     console.log(title, 'overall board ok · started with', h0, 'hidden · +N badges', deltas);
     await tv.screenshot({ path: path.join(OUT, 'tvs-between-' + g + '.png') });
     await host.click('#h-night [data-act=next]');
@@ -119,10 +137,11 @@ const BOTS = 12, N = BOTS + 1; // bots plus one guest on a phone
   if ((await hiddenRows()) !== N) fail('hide all: ' + await hiddenRows());
   for (let i = 0; i < 3; i++) { await host.click('[data-act=rv-next]'); await host.waitForTimeout(200); }
   await tv.waitForTimeout(400);
-  if ((await hiddenRows()) !== N - 3) fail('after 3 reveals: ' + await hiddenRows());
+  if ((await hiddenRows()) !== Math.max(0, N - 3)) fail('after 3 reveals: ' + await hiddenRows());
   await tv.screenshot({ path: path.join(OUT, 'tvs-final-reveal.png') });
   await host.click('[data-act=rv-end]'); await tv.waitForTimeout(400);
   if (await hiddenRows()) fail('show all');
+  await fits('final board', '#tv .tv-board .board li', '.tot');
   await tv.screenshot({ path: path.join(OUT, 'tvs-final.png') });
   if (errs.length) fail('errors: ' + errs.join(' | '));
   console.log(process.exitCode ? 'FAILED' : 'PASSED', '- screenshots in', OUT);

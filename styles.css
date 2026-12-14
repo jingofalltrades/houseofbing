@@ -592,15 +592,20 @@ details.nar-lines li .btn{flex:none}
 
 /* ---------- the ranked board on the TV (core/board.js) ----------
    Round standings inside games, overall standings between games (animated in), and the end of the night. */
-.tv-board{flex:1;min-height:0;display:flex;flex-direction:column}
-.tv-board .board{max-height:none}
+.tv-board{flex:1;min-height:0;display:flex;flex-direction:column;container-type:inline-size}
+/* Rows fill the height, but never get taller than a seventh of their width: with few guests on a
+   squarer screen (an iPad) tall rows made the text so big that names and the per-game line were cut off. */
+.tv-board .board{max-height:calc(var(--rows,1)*(100cqw - (var(--cols,1) - 1)*clamp(16px,2.4vw,44px))/var(--cols,1)/7 + (var(--rows,1) - 1)*clamp(6px,1.1vh,14px))}
 .tv-board .portrait{display:block;border-radius:0;box-shadow:none;background:linear-gradient(180deg,#2A3A49,#16212B);overflow:hidden}
 .tv-board .portrait img{width:100%;height:100%;object-fit:cover;object-position:50% 22%;display:block}
 .tv-board .portrait svg{width:100%;height:100%;display:block}
 .tv-board .portrait.back{display:flex;align-items:center;justify-content:center;background:repeating-linear-gradient(135deg,var(--v-red-dk) 0 6px,#5C1F27 6px 14px)}
 .tv-board .portrait.back b{font:400 50cqh 'Anton',sans-serif;color:#fff}
 /* round reveal, right column: this round's results */
-.tv-round li .gain{min-width:6vh;text-align:right}
+.tv-round li{grid-template-columns:5vh minmax(0,1fr) 0 auto}
+.tv-round li .gain{min-width:6vh;text-align:right;font:400 clamp(16px,3.6vh,58px) var(--display)}
+/* keep the number clear of the arrow tip on the right of each row */
+.tv-lb li{padding-right:4vh}
 /* Fragments: faces on team cards */
 .frag-faces{display:flex;flex-wrap:wrap;gap:.8vh;margin-top:1vh}
 .frag-faces .portrait.mini{width:4.5vh;height:6vh}

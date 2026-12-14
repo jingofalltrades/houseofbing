@@ -307,7 +307,7 @@
         return '<div class="tv-head"><div><div class="tv-kicker">Memory Poker' + (S.round ? ' · Round ' + S.round + ' of ' + c.rounds : '') + '</div><div class="tv-title">' + title + '</div></div>' +
           (timed ? '<div class="tv-clock"><span class="big" data-timer></span></div>' : '') + '</div>' + (timed ? '<div class="tbar tv-bar"><i></i></div>' : '');
       }
-      /* This round's best hands, with the tickets each earned. The full standings follow on their own screen. */
+      /* This round's best hands, with the tickets each earned (top 6, so the "+ N more" row still fits on screen). The full standings follow on their own screen. */
       function tvRound(limit) {
         var rows = (RES && RES.round === S.round ? RES.rows : []).slice().sort(function (a, b) { return b.pts - a.pts || (a.rank || 99) - (b.rank || 99); });
         var li = rows.slice(0, limit).map(function (r) {
@@ -335,7 +335,7 @@
               '<div class="tv-sub">Shared cards</div><div class="tv-felt"><div class="tv-comm">' + RES.community.map(function (cd) { return faceHTML(cd); }).join('') + '</div></div>' +
               '<div class="tv-sub">The grid</div><div class="tv-felt"><div class="tv-cards">' + RES.cards.map(function (cd, i) { return faceHTML(cd, LET[i], bestL.indexOf(LET[i]) >= 0 ? 'best' : 'dim'); }).join('') + '</div></div>' +
               '<p class="tv-note">Best available: <b>' + esc(RES.best.hand) + '</b> with ' + esc(bestL.join(' + ')) + ' (blue ring).</p></div>' +
-              '<div><div class="tv-sub">This round</div>' + tvRound(8) + '</div></div>';
+              '<div><div class="tv-sub">This round</div>' + tvRound(6) + '</div></div>';
             // after the reveal has had its moment, the whole table's Memory Poker standings
             if (ctx.tvStandings && ctx.tvAfter('mp:' + ctx.run + ':' + RES.round, null, render)) {
               var gain = {}, det = {};

@@ -799,3 +799,12 @@ details.nar-lines li .btn{flex:none}
 .leadline.other span{flex:1 1 200px}
 #hj-msg:empty{display:none}
 #hj-msg{margin:8px 0}
+
+/* phone header: name, tickets, "Not you?" */
+.pv-top{justify-content:space-between;flex-wrap:nowrap;margin-bottom:12px}
+.pv-top .me-who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leave-card{border-color:var(--v-red)}
+/* host Players tab: fixes for a wrong name */
+.plist .pl-fix{grid-column:1/-1;justify-content:flex-end}
+.plist .pl-fix select{width:auto;max-width:60%}
+.plist .pl-waiting{grid-template-columns:1fr}

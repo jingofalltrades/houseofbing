@@ -14,7 +14,7 @@
   var _dn = Date.now.bind(Date);
   var now = function () { return _dn() + OFFSET; };
   var PL = [], ROSTER = [], PH = {}, PLAN = null, DEFAULT = null, NS = { mode: 'lobby' }, SC = { games: {}, runs: {}, adj: {} }, RV = { on: false, shown: 0 }, RUN = null;
-  var OPEN = new Set(), resetArm = 0;
+  var OPEN = new Set(), resetArm = 0, leaveArm = false;
   /* Host access. Each room has a host code (rooms/CODE/host/pin) that opens the host screen on any device.
      Several host screens can be open at once (say a phone and an iPad); one of them, the timer host,
      holds host/lease and is the only one that ends timed phases. Another host screen takes over if it
@@ -377,7 +377,56 @@
   }
 
   /* ---------- players ---------- */
-  function joinPlayer(name) { return db.doc('players/' + myId).set({ name: name, joinedAt: now() }); }
+  function newDeviceId() {
+    myId = 'p' + Math.random().toString(36).slice(2, 10) + _dn().toString(36);
+    try { localStorage.setItem('mp-id', myId); } catch (e) { }
+  }
+  function joinPlayer(name) {
+    // this device may still hold the id of a guest-list entry it gave back (Leave, the host, a reset):
+    // typing a new name must not overwrite that entry, so take a fresh id first
+    if (ROSTER.some(function (p) { return p.id === myId; })) newDeviceId();
+    return db.doc('players/' + myId).set({ name: name, joinedAt: now() });
+  }
+  // On the guest list = added in the booth (addedAt). Anyone else typed their own name in on a phone.
+  function onList(p) { return !!(p && p.addedAt); }
+  /* Leaving (a guest's own "Not you?" on the phone, or the host releasing a claim): a guest-list
+     name goes back on the list with its tickets kept, so the right person can tap it again. A name
+     typed in on a phone is removed with its photo. The phone then starts over with a fresh id. */
+  function releaseClaim(id) { return db.doc('players/' + id).update({ expected: true, joinedAt: null }); }
+  function dropPlayer(id) {
+    return db.doc('players/' + id).delete().then(function () { return PH[id] ? db.doc('photos/' + id).delete() : null; });
+  }
+  function leaveRoom() {
+    var me = PL.find(function (p) { return p.id === myId; }); if (!me) return;
+    (onList(me) ? releaseClaim(me.id) : dropPlayer(me.id)).then(function () {
+      newDeviceId(); try { localStorage.removeItem('mp-name'); } catch (e) { }
+      location.reload();
+    }, function () { flash('Could not leave. Check your connection and try again.'); });
+  }
+  /* Host fix for a guest who typed their name in instead of tapping it on the list: the typed-in
+     player becomes the guest-list entry. Tickets add up, a booth photo moves over if the entry has
+     none, and moved/{old id} tells the guest's phone to carry on as the list entry. */
+  function mergeInto(fromId, toId) {
+    var from = PL.find(function (p) { return p.id === fromId; }), to = ROSTER.find(function (p) { return p.id === toId; });
+    if (!from || !to) { flash('That guest is no longer on the list.'); return; }
+    var G = {}, adj = Object.assign({}, SC.adj || {}), g = SC.games || {};
+    for (var r in g) {
+      var m = Object.assign({}, g[r] || {});
+      if (m[fromId]) { m[toId] = (m[toId] || 0) + m[fromId]; }
+      delete m[fromId]; G[r] = m;
+    }
+    if (adj[fromId]) adj[toId] = (adj[toId] || 0) + adj[fromId];
+    delete adj[fromId];
+    SC = Object.assign({}, SC, { games: G, adj: adj }); writeScores();
+    var pf = PH[fromId], pt = PH[toId];
+    enq(function () { return db.doc('moved/' + fromId).set({ to: toId, at: now() }); });
+    if (pf && (!pt || (pf.kind === 'booth' && pt.kind !== 'booth'))) enq(function () { return db.doc('photos/' + toId).set(pf); });
+    if (pf) enq(function () { return db.doc('photos/' + fromId).delete(); });
+    enq(function () { return db.doc('players/' + toId).update({ expected: null, joinedAt: from.joinedAt || now() }); });
+    enq(function () { return db.doc('players/' + fromId).delete(); });
+    flash(from.name + ' is now ' + to.name + ' from the guest list.');
+    sched();
+  }
   // Guests on the host's guest list (booth.html) are players marked expected until they claim
   // their name on a phone. Claiming makes this device use that player's id, then reloads.
   function claimGuest(id) {
@@ -390,7 +439,7 @@
       });
     }).catch(function () { flash('Could not join. Check your connection and try again.'); });
   }
-  function removePlayer(id) { enq(function () { return db.doc('players/' + id).delete(); }); }
+  function removePlayer(id) { enq(function () { return dropPlayer(id); }); }
   function addBots(n) {
     var names = shuffle(['Mina', 'Joon', 'Haru', 'Priya', 'Dev', 'Noor', 'Tess', 'Kofi', 'Lena', 'Omar', 'Yuki', 'Ravi', 'Ines', 'Theo', 'Zara', 'Milo', 'Anya', 'Bruno', 'Cleo', 'Dax']), base = _dn();
     enq(function () {
@@ -483,9 +532,16 @@
   }
   function renderPlayer() {
     var me = PL.find(function (p) { return p.id === myId; });
-    if (!me) { $('#pv-head').innerHTML = ''; renderJoin(); showScreen('join'); return; }
+    if (!me) { $('#pv-head').innerHTML = ''; $('#pv-head').dataset.html = ''; renderJoin(); showScreen('join'); return; }
     $('#pv-join').dataset.built = '';
-    $('#pv-head').innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:12px"><b class="me-who">' + face(me) + esc(me.name) + '</b><span class="chip">' + total(myId) + ' ' + CURRENCY + '</span></div>';
+    var leaving = leaveArm, pts = total(myId);
+    var hh = '<div class="row pv-top"><b class="me-who">' + face(me) + esc(me.name) + '</b><span class="row" style="gap:6px"><span class="chip">' + pts + ' ' + CURRENCY + '</span>' +
+      (leaving ? '' : '<button class="btn ghost sm" data-pact="leave" aria-label="Not you? Leave or pick a different name">Not you?</button>') + '</span></div>' +
+      (leaving ? '<div class="card leave-card"><h2>Not ' + esc(me.name) + '?</h2><p>' +
+        (onList(me) ? 'Leave and ' + esc(me.name) + ' goes back on the name list' + (pts ? ' with its ' + pts + ' ' + CURRENCY : '') + '. Then tap your own name.'
+          : 'Leave and ' + esc(me.name) + ' is taken off the scoreboard' + (pts ? ', with its ' + pts + ' ' + CURRENCY : '') + '. Then tap your name on the list, or type it in again.') +
+        '</p><div class="row"><button class="btn" data-pact="leave-go">Leave</button><button class="btn ghost" data-pact="leave-no">Stay</button></div></div>' : '');
+    if ($('#pv-head').dataset.html !== hh) { $('#pv-head').innerHTML = hh; $('#pv-head').dataset.html = hh; }
     var which = 'lobby', it = curItem();
     if (NS.mode === 'end') which = 'end';
     else if (it && it.type === 'story') which = 'story';
@@ -586,14 +642,31 @@
 
   function renderPlayers() {
     var ul = $('#pl-list'); if (!ul) return;
-    ul.innerHTML = standingsList(null).map(function (p) {
-      return '<li><div class="who-row">' + face(p) + '<div><div class="who">' + esc(p.name) + (p.bot ? '<span class="tag">BOT</span>' : '') + '</div><div class="meta">' + p.pts + ' ' + CURRENCY + '</div></div></div><div class="adj">' +
+    var on = function (act, id) { return ARM && ARM.id === act + '|' + id && _dn() < ARM.until; };
+    var guests = ROSTER.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    var html = standingsList(null).map(function (p) {
+      var fix = '';
+      if (!p.bot && onList(p)) {
+        fix = '<button class="btn sm' + (on('release', p.id) ? '' : ' ghost') + '" data-act="release" data-key="' + esc(p.id) + '" data-confirm="1">' + (on('release', p.id) ? 'Tap again: put back on the list' : 'Put back on the list') + '</button>';
+      } else if (!p.bot && guests.length) {
+        fix = '<select data-merge="' + esc(p.id) + '" aria-label="Guest-list name for ' + esc(p.name) + '"><option value="">Same person as…</option>' +
+          guests.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>'; }).join('') + '</select>' +
+          '<button class="btn sm' + (on('merge', p.id) ? '' : ' ghost') + '" data-act="merge" data-key="' + esc(p.id) + '" data-confirm="1">' + (on('merge', p.id) ? 'Tap again: merge' : 'Merge') + '</button>';
+      }
+      return '<li><div class="who-row">' + face(p) + '<div><div class="who">' + esc(p.name) + (p.bot ? '<span class="tag">BOT</span>' : onList(p) ? '' : '<span class="tag">TYPED IN</span>') + '</div><div class="meta">' + p.pts + ' ' + CURRENCY + '</div></div></div><div class="adj">' +
         [-5, -1, 1, 5].map(function (d) { return '<button class="btn ghost sm" data-act="adj" data-id="' + esc(p.id) + '" data-d="' + d + '" aria-label="' + (d < 0 ? 'Minus ' + (-d) : 'Plus ' + d) + '">' + (d < 0 ? '−' + (-d) : '+' + d) + '</button>'; }).join('') +
-        '<button class="btn ghost sm" data-act="rm" data-id="' + esc(p.id) + '" aria-label="Remove player">✕</button></div></li>';
+        '<button class="btn sm' + (on('rm', p.id) ? '' : ' ghost') + '" data-act="rm" data-key="' + esc(p.id) + '" data-confirm="1" aria-label="Remove player">' + (on('rm', p.id) ? 'Tap again: remove' : '✕') + '</button></div>' +
+        (fix ? '<div class="row pl-fix">' + fix + '</div>' : '') + '</li>';
     }).join('') || '<li><span class="hint">Nobody has joined yet. Add test bots to rehearse.</span></li>';
+    if (guests.length) html += '<li class="pl-waiting"><div><div class="h3" style="margin-top:0">Still on the guest list</div><div class="meta">' + guests.map(function (g) { return esc(g.name); }).join(', ') + '</div></div></li>';
+    if (ul.dataset.html === html) return;
+    // keep a half-picked merge name across redraws
+    var keep = {}; ul.querySelectorAll('select[data-merge]').forEach(function (x) { keep[x.dataset.merge] = x.value; });
+    ul.innerHTML = html; ul.dataset.html = html;
+    ul.querySelectorAll('select[data-merge]').forEach(function (x) { if (keep[x.dataset.merge]) x.value = keep[x.dataset.merge]; });
   }
   function buildPlayersTab() {
-    $('#sub-players').innerHTML = '<div class="card"><h2>Players</h2><div class="row" style="margin-bottom:8px"><input id="botn" type="number" min="1" max="20" value="12" style="width:84px" aria-label="Number of test bots"><button class="btn ghost sm" data-act="addbots">Add test bots</button><button class="btn ghost sm" data-act="clearbots">Remove bots</button></div><p class="hint">Bots take part in games so you can rehearse scoring with a full table.</p><ul class="plist" id="pl-list"></ul><div class="row" style="margin-top:14px"><button class="btn ghost sm" data-act="reset-night" id="resetbtn">Reset the night and all scores</button></div></div>';
+    $('#sub-players').innerHTML = '<div class="card"><h2>Players</h2><div class="row" style="margin-bottom:8px"><input id="botn" type="number" min="1" max="20" value="12" style="width:84px" aria-label="Number of test bots"><button class="btn ghost sm" data-act="addbots">Add test bots</button><button class="btn ghost sm" data-act="clearbots">Remove bots</button></div><p class="hint">Bots take part in games so you can rehearse scoring with a full table.</p><p class="hint">Someone on the wrong name? <b>Put back on the list</b> frees a guest-list name so the right person can tap it. A guest who typed their name in instead of tapping it shows as TYPED IN: pick their name under <b>Same person as</b> and merge, and their phone and tickets move over. Guests can also tap <b>Not you?</b> on their own phone.</p><ul class="plist" id="pl-list"></ul><div class="row" style="margin-top:14px"><button class="btn ghost sm" data-act="reset-night" id="resetbtn">Reset the night and all scores</button></div></div>';
   }
 
   /* ---------- invites ---------- */
@@ -649,7 +722,9 @@
     else if (a === 'add-story') editPlan(function (p) { p.items.push({ key: 'k' + rid(), type: 'story', enabled: true, title: 'Interlude', text: 'Write what the room reads here.' }); });
     else if (a === 'preset') editPlan(function (p) { var it = p.items.find(function (x) { return x.key === b.dataset.item; }); if (it) { it.settings = it.settings || {}; it.settings[b.dataset.field] = +b.dataset.v; } });
     else if (a === 'adj') adjust(b.dataset.id, +b.dataset.d);
-    else if (a === 'rm') removePlayer(b.dataset.id);
+    else if (a === 'rm') removePlayer(key);
+    else if (a === 'release') enq(function () { return releaseClaim(key); });
+    else if (a === 'merge') { var sel = document.querySelector('select[data-merge="' + key + '"]'); if (sel && sel.value) mergeInto(key, sel.value); else flash('Pick their name from the guest list first.'); }
     else if (a === 'addbots') addBots(Math.min(20, Math.max(1, parseInt($('#botn').value, 10) || 12)));
     else if (a === 'clearbots') clearBots();
     else if (a === 'copy') copyLink();
@@ -926,6 +1001,22 @@
       if (RUN) RUN.playerCbs.forEach(function (cb) { try { cb(PL); } catch (e) { console.error(e); } });
       sched();
     }, err);
+    if (!isTV) {
+      // the guest's own "Not you?" in the phone header (lobby and every game screen)
+      $('#pv-head').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-pact]'); if (!b) return;
+        var a = b.dataset.pact;
+        if (a === 'leave') leaveArm = true; else if (a === 'leave-no') leaveArm = false;
+        else if (a === 'leave-go') { b.disabled = true; leaveRoom(); return; }
+        sched();
+      });
+      // the host merged this phone's typed-in name into a guest-list entry: carry on as that entry
+      db.doc('moved/' + myId).onSnapshot(function (s) {
+        var d = s.exists && s.data(); if (!d || !d.to || d.to === myId) return;
+        try { localStorage.setItem('mp-id', d.to); localStorage.removeItem('mp-name'); } catch (e) { }
+        location.reload();
+      }, err);
+    }
     db.collection('players').onSnapshot(function (s) {
       var all = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
       // guests still expected (on the guest list, not yet joined) stay out of games and scores

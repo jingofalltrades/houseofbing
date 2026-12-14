@@ -59,8 +59,12 @@ After every round, show the game's standings on the TV (and phones). Between gam
 | `face(id)` | HTML for that guest's photo (booth or default, from `photos/{id}`) or their drawn portrait, 3:4. Put it before the name inside `.nm`, with the name in `<span class="nm-t">`. |
 | `setScores(map)` | Host only. Report this game's points as `{playerId: points}`. Call again to correct them. |
 | `finish()` | Host only. Ends the game and shows standings. |
+| `nextGame()` | `{key, title}` of the next game in the lineup after this item (skipping interludes and story cards), or null. |
+| `setWager(w)` | Host only. A bet that pays when another lineup item's game ends: `{target: key, ...}` saved on this run. The shell calls the registered game's `settle(w, targetGamePts, players, have)` when the target finishes and writes the result as this run's tickets. Used by Double or Safe. |
 | `interval(fn, ms)` | A timer cleared when the run ends. |
 | `esc`, `flash`, `enqueue` | HTML escape, toast message, serialized write queue. |
+
+Registering with `interlude: true` makes the item a between-games interlude (games/choice.js): tagged CHOICE, added with its own Lineup button, left out of the default lineup and of "Game N of M".
 
 ## Rules of thumb
 

@@ -12,7 +12,8 @@
   var recAt = null; // {g, id} of the line being recorded from the list, so a re-render keeps its controls
 
   function flash(t) { $('#msg').innerHTML = '<div class="flash"></div>'; $('#msg').firstChild.textContent = t; clearTimeout(flash.t); flash.t = setTimeout(function () { $('#msg').innerHTML = ''; }, 5000); }
-  function settingsFor(g) { return Object.assign({}, (G[g] && G[g].defaults) || {}, SETTINGS[g] || {}); }
+  // a game with narrateAll (choice interludes) lists every variant's line so each can be recorded
+  function settingsFor(g) { return Object.assign({}, (G[g] && G[g].defaults) || {}, SETTINGS[g] || {}, (G[g] && G[g].narrateAll) || {}); }
   // before anything plays: close the mic too (iPhones play through the quiet earpiece while it is open)
   function forPlay() { stopAll(); if (R) R.release(); }
   function stopAll() {

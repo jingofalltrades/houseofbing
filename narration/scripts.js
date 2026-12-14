@@ -124,6 +124,38 @@
     ]
   };
 
+  /* Choice interludes (games/choice.js). Each dilemma has its own line, played only when the
+     interlude uses that dilemma; narrator.html lists them all so each can be recorded once.
+     Values: seconds, reward, double (twice the reward), cap (most a Double can win), risk (0 unless
+     losses are on), threshold (percent who must share), and share, double, jackpot, pot, pair,
+     lifeline (on for the dilemma in play), plus shareLoss, doubleLoss, jackpotLoss, pairLoss,
+     pairSafe, lifelineLoss for the lines about losing tickets. */
+  N['choice'] = {
+    lines: [
+      { id: 'open', say: 'Players. Before the next game, the House offers you... a choice.', show: 'title' },
+      { id: 'premise', say: 'Every one of you faces the same two doors. You choose alone. In secret.' },
+      { id: 'share', say: 'Share, or keep. If at least {threshold} percent of you share, everyone earns {reward|ticket}, and those who kept earn one more. If too few share, only those who kept are paid. One ticket.', show: 'score', if: 'share' },
+      { id: 'share-loss', say: 'And those who shared, when too few did, lose {risk|ticket}.', show: 'score', if: 'shareLoss' },
+      { id: 'double', say: 'Double, or play it safe. The House is betting on your next game. Choose double and finish in the top half, and your tickets from that game are paid again. Up to {cap} more. Choose safe and finish in the bottom half, and the House pays you {reward|ticket} for your trouble.', show: 'score', if: 'double' },
+      { id: 'double-loss', say: 'But double, and finish in the bottom half, and you lose {risk|ticket}.', show: 'score', if: 'doubleLoss' },
+      { id: 'jackpot', say: 'Jackpot, or split. Choose split, and you earn one ticket. Choose jackpot, and if a quarter of the room or fewer are that greedy, each of you earns {double|ticket}. Any more, and the jackpot is gone.', show: 'score', if: 'jackpot' },
+      { id: 'jackpot-loss', say: 'Reach for the jackpot and miss, and you lose {risk|ticket}.', show: 'score', if: 'jackpotLoss' },
+      { id: 'pot', say: 'Chip in, or pocket. Pocket, and you take one ticket now. Chip in, and you take nothing, but the House puts {reward|ticket} into the pot. When the choices are in, the pot is split evenly between all of you. Even those who pocketed.', show: 'score', if: 'pot' },
+      { id: 'pair', say: 'Split, or steal. You will be paired with another player. If you both split, each of you earns {reward|ticket}. If one of you steals, the thief takes {double|ticket}, and the other takes nothing.', show: 'score', if: 'pair' },
+      { id: 'pair-safe', say: 'If you both steal, neither of you earns a thing.', show: 'score', if: 'pairSafe' },
+      { id: 'pair-loss', say: 'If you both steal, you each lose {risk|ticket}.', show: 'score', if: 'pairLoss' },
+      { id: 'lifeline', say: 'Lifeline, or bounty. Every lifeline gives one ticket to whoever sits in last place tonight. Choose bounty, and you earn {reward|ticket}. But only if fewer than half of you are hunting it.', show: 'score', if: 'lifeline' },
+      { id: 'lifeline-loss', say: 'If half of you or more hunt the bounty, every hunter loses {risk|ticket}.', show: 'score', if: 'lifelineLoss' },
+      { id: 'lock', say: 'You have {seconds|second} to choose on your phone. Lock it in. Nobody sees your choice... until the reveal.', show: 'steps' },
+      { id: 'begin', say: 'Choose wisely.' }
+    ],
+    phone: [
+      'Read the two options on the TV.',
+      'Tap one on your phone and lock it in. Nobody sees it.',
+      'Watch the TV for the reveal.'
+    ]
+  };
+
   if (typeof window !== 'undefined') window.HOB_NARRATION = N;
   if (typeof module !== 'undefined') module.exports = N;
 })();

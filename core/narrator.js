@@ -57,6 +57,18 @@
       return f;
     }
   };
+  // choice interludes: rows come from games/choice.js (loaded after this file in the browser)
+  FACTS['choice'] = function (s, n) {
+    var CH = typeof window !== 'undefined' ? window.HOBChoice : require('../games/choice.js');
+    var all = s.dilemma === 'all', c = CH ? CH.cfg(s) : { dilemma: 'share', seconds: 30, reward: 3, risk: 0, threshold: 50 };
+    var f = { seconds: c.seconds, reward: c.reward, double: c.reward * 2, cap: c.reward * 3, risk: c.risk, threshold: c.threshold };
+    ['share', 'double', 'jackpot', 'pot', 'pair', 'lifeline'].forEach(function (k) { f[k] = all || c.dilemma === k; });
+    ['share', 'double', 'jackpot', 'pair', 'lifeline'].forEach(function (k) { f[k + 'Loss'] = f[k] && (all || c.risk > 0); });
+    if (all && !c.risk) f.risk = 1; // narrator.html: show the loss lines with a number
+    f.pairSafe = f.pair && (all || !c.risk);
+    f.rows = CH && !all ? CH.DILEMMAS[c.dilemma].rules(c, n || 12) : [];
+    return f;
+  };
   function facts(game, settings, nPlayers) { var F = FACTS[game]; return F ? F(settings || {}, nPlayers) : { rows: [] }; }
 
   /* ---------- filling in the words ---------- */

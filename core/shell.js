@@ -68,13 +68,16 @@
 
   /* ---------- plan, night state, scores ---------- */
   function defaultPlan() {
-    var its = Object.keys(HOB.games).map(function (id) { return { key: 'k' + rid(), type: 'game', game: id, enabled: true, title: HOB.games[id].name }; });
+    var its = Object.keys(HOB.games).filter(function (id) { return !HOB.games[id].interlude; }).map(function (id) { return { key: 'k' + rid(), type: 'game', game: id, enabled: true, title: HOB.games[id].name }; });
     return { items: its };
   }
   function plan() { return PLAN || DEFAULT || (DEFAULT = defaultPlan()); }
   function items() { return plan().items || []; }
   function itemByKey(k) { return items().find(function (x) { return x.key === k; }); }
   function curItem() { return NS.mode === 'play' ? itemByKey(NS.key) : null; }
+  // a choice interlude (games/choice.js): a lineup item that runs like a game but is not counted as one
+  function isChoice(it) { return !!(it && it.type === 'game' && HOB.games[it.game] && HOB.games[it.game].interlude); }
+  function tagOf(it) { return it.type === 'story' ? 'STORY' : isChoice(it) ? 'CHOICE' : 'GAME'; }
   function settingsOf(it) { var reg = HOB.games[it.game]; return Object.assign({}, (reg && reg.defaults) || {}, it.settings || {}); }
   function nextKey(from) {
     var its = items(), i = from ? its.findIndex(function (x) { return x.key === from; }) : -1;
@@ -192,7 +195,8 @@
       '<div class="nar-foot"><div class="nar-pips">' + pips + '</div><span class="nar-keys">← → step · R replay</span></div>' + unmuteHTML() + '</div>';
   }
   function gameNumber(it) {
-    var gs = items().filter(function (x) { return x.type === 'game' && x.enabled !== false; });
+    if (isChoice(it)) return '';
+    var gs = items().filter(function (x) { return x.type === 'game' && x.enabled !== false && !isChoice(x); });
     var i = gs.findIndex(function (x) { return x.key === it.key; });
     return i < 0 ? '' : 'Game ' + (i + 1) + ' of ' + gs.length;
   }
@@ -209,6 +213,7 @@
       var it = itemByKey(NS.key) || {}, R = Object.assign({}, SC.runs || {});
       R[NS.run] = Object.assign({ title: it.title || 'Game', key: NS.key, at: now() }, R[NS.run] || {}, { done: true });
       SC = Object.assign({}, SC, { runs: R }); writeScores();
+      settleWagers();
     }
     enq(function () { return db.doc('night/state').set(clean(st)); }); }
   /* ---------- going back ---------- */
@@ -230,6 +235,7 @@
     var G = Object.assign({}, SC.games || {}), R = Object.assign({}, SC.runs || {}), X = Object.assign({}, SC.replaced || {}), t = now();
     rs.forEach(function (r) { X[r] = Object.assign({}, R[r], { scores: G[r] || null, setAside: t }); delete G[r]; delete R[r]; });
     SC = Object.assign({}, SC, { games: G, runs: R, replaced: X }); writeScores(); sched();
+    settleWagers();
     return true;
   }
   // Moves to an item without replaying it: a game that already finished shows its results again.
@@ -268,7 +274,7 @@
     var out = '', pk = NS.mode === 'end' ? lastKey() : prevKey(NS.key), pit = pk ? itemByKey(pk) : null;
     if (NS.mode === 'play' && it && it.type === 'game') {
       var live = NS.phase !== 'done';
-      out += confirmBtn('restart', live ? 'Restart this game' : 'Replay ' + esc(it.title),
+      out += confirmBtn('restart', live ? 'Restart this ' + (isChoice(it) ? 'choice' : 'game') : 'Replay ' + esc(it.title),
         esc(it.title) + ' starts over from the beginning. Tickets from ' + (live ? 'this attempt' : 'when it was played') + ' are taken back and it pays out again when it ends. Host adjustments stay.');
     }
     if (pit) {
@@ -363,6 +369,43 @@
     SC = Object.assign({}, SC, { adj: adj }); writeScores(); sched();
   }
 
+  /* Wagers (Double or Safe in games/choice.js): a run can leave runs/{run}/wager = {game, target, picks, c}.
+     When the target lineup item's game ends, the host works out what the wager pays from that game's
+     tickets (the registered game's settle()) and writes it as the wager run's tickets. Replaying or
+     backing out of the target takes the payout back until it finishes again; replaying the interlude
+     itself drops its run and the wager with it. */
+  function settleWagers() {
+    if (!isHost) return;
+    var R = SC.runs || {}, G = Object.assign({}, SC.games || {}), changed = false;
+    Object.keys(R).forEach(function (r) {
+      var w = R[r] && R[r].wager, reg = w && HOB.games[w.game];
+      if (!reg || !reg.settle) return;
+      var fr = w.target ? finishedRun(w.target) : null, have = {};
+      PL.forEach(function (p) { have[p.id] = total(p.id) - ((G[r] || {})[p.id] || 0); });
+      var map = fr ? reg.settle(w, G[fr] || {}, PL, have) : {};
+      for (var id in map) if (!map[id]) delete map[id];
+      if (JSON.stringify(map) !== JSON.stringify(G[r] || {})) { G[r] = map; changed = true; }
+    });
+    if (changed) { SC = Object.assign({}, SC, { games: G }); writeScores(); sched(); }
+  }
+  function setWager(run, w) {
+    var R = Object.assign({}, SC.runs || {}), x = Object.assign({}, R[run] || {});
+    if (w) x.wager = w; else delete x.wager;
+    R[run] = x; SC = Object.assign({}, SC, { runs: R }); writeScores(); settleWagers();
+  }
+  // wager payouts that came from finishing this lineup item: { id: tickets }
+  function wagerGains(key) {
+    var R = SC.runs || {}, G = SC.games || {}, out = {};
+    Object.keys(R).forEach(function (r) { var w = R[r] && R[r].wager; if (w && w.target === key) for (var id in (G[r] || {})) out[id] = (out[id] || 0) + G[r][id]; });
+    return out;
+  }
+  // the next game after a lineup item (skipping interludes and story cards)
+  function nextGameAfter(key) {
+    var its = items(), i = its.findIndex(function (x) { return x.key === key; });
+    for (var j = i + 1; j < its.length; j++) if (its[j].enabled !== false && its[j].type === 'game' && !isChoice(its[j])) return { key: its[j].key, title: its[j].title || (HOB.games[its[j].game] || {}).name || 'Game' };
+    return null;
+  }
+
   function standingsList(map) {
     return PL.map(function (p) { return Object.assign({}, p, { pts: map ? (map[p.id] || 0) : total(p.id) }); })
       .sort(function (a, b) { return b.pts - a.pts || String(a.name).localeCompare(String(b.name)); });
@@ -430,7 +473,11 @@
     // the row that just appeared slides in; once everyone is shown nothing animates on later redraws
     var just = fresh && hid < n && rows[hid] ? rows[hid].id : null;
     var delta = {};
-    if (NS.mode !== 'end') { var g = (SC.games && SC.games[NS.run]) || {}; for (var id in g) if (g[id]) delta[id] = g[id]; }
+    if (NS.mode !== 'end') {
+      var g = (SC.games && SC.games[NS.run]) || {}, wg = wagerGains(NS.key);
+      for (var id in g) if (g[id]) delta[id] = g[id];
+      for (var w in wg) if (wg[w]) delta[w] = (delta[w] || 0) + wg[w]; // a Double or Safe bet on this game paid out too
+    }
     return tvBoardHTML(rows, { hidden: hid, just: just, delta: delta });
   }
 
@@ -554,6 +601,8 @@
       onTotals: function (cb) { RUN && RUN.totalsCbs.push(cb); },
       setScores: function (map) { if (isHost && NS.run === run) setGameScores(run, title, map, key); },
       finish: function () { if (isHost) endGame(); },
+      nextGame: function () { return nextGameAfter(key); },
+      setWager: function (w) { if (isHost && NS.run === run) setWager(run, w ? Object.assign({ game: it.game }, w) : null); },
       interval: function (fn, ms) { var t = setInterval(fn, ms); RUN && RUN.timers.push(t); return t; }
     };
     try { RUN.inst = reg.create(ctx) || {}; } catch (e) { console.error(e); flash('This game failed to start: ' + e.message); }
@@ -650,7 +699,9 @@
       if ($('#pv-intro').dataset.html !== ih) { $('#pv-intro').innerHTML = ih; $('#pv-intro').dataset.html = ih; }
     } else if (which === 'between') {
       var map = (SC.games && SC.games[NS.run]) || {};
-      $('#pv-between').innerHTML = '<div class="card"><div class="h3" style="margin-top:0">Game complete</div><h2>' + esc(it.title) + '</h2>' + standingsHTML(map, 0, myId) + '</div><div class="card"><h2>Overall</h2>' + standingsHTML(null, 0, myId) + '</div>';
+      var wg = wagerGains(it.key), wh = '';
+      if (wg[myId] != null || Object.keys(wg).length) wh = '<div class="card"><div class="h3" style="margin-top:0">Double or Safe</div><div class="res"><span class="pts' + ((wg[myId] || 0) < 0 ? ' neg' : '') + '">' + ((wg[myId] || 0) > 0 ? '+' : '') + (wg[myId] || 0) + ' ' + CURRENCY + '</span><span>from your bet on ' + esc(it.title) + '</span></div></div>';
+      $('#pv-between').innerHTML = wh + '<div class="card"><div class="h3" style="margin-top:0">' + (isChoice(it) ? 'Choice complete' : 'Game complete') + '</div><h2>' + esc(it.title) + '</h2>' + standingsHTML(map, 0, myId) + '</div><div class="card"><h2>Overall</h2>' + standingsHTML(null, 0, myId) + '</div>';
     } else if (which === 'story') {
       $('#pv-story').innerHTML = '<div class="card story"><div class="h3" style="margin-top:0">Interlude</div><h2>' + esc(it.title) + '</h2><p class="pre">' + esc(it.text || '') + '</p></div>';
     } else if (which === 'end') {
@@ -687,7 +738,7 @@
         }).join('') + '</ol><p class="hint">The TV plays the intro. Recordings, voice and a preview of every line (admin passcode): <a href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">narrator page</a>.</p></details>';
       } else if (it && it.type === 'game' && NS.phase === 'running') {
         status = esc(it.title) + ' · in progress';
-        btns = '<button class="btn ghost" data-act="end-game">End this game now</button><button class="btn ghost" data-act="next">Skip. ' + nextLabel + '</button>';
+        btns = '<button class="btn ghost" data-act="end-game">End this ' + (isChoice(it) ? 'choice' : 'game') + ' now</button><button class="btn ghost" data-act="next">Skip. ' + nextLabel + '</button>';
       } else {
         status = it ? esc(it.title) + (it.type === 'story' ? ' · story card' : ' · finished') : 'Between items';
         btns = '<button class="btn" data-act="next">' + nextLabel + '</button>';
@@ -695,7 +746,7 @@
     }
     var list = its.map(function (i) {
       var cur = NS.mode === 'play' && NS.key === i.key;
-      return '<li><div><div class="who">' + esc(i.title) + '<span class="tag">' + (i.type === 'story' ? 'STORY' : 'GAME') + '</span>' + (i.enabled === false ? '<span class="tag">OFF</span>' : '') + (cur ? '<span class="tag">NOW</span>' : '') + '</div></div><div class="adj">' + (cur ? '' : jumpBtn(i)) + '</div></li>';
+      return '<li><div><div class="who">' + esc(i.title) + '<span class="tag">' + tagOf(i) + '</span>' + (i.enabled === false ? '<span class="tag">OFF</span>' : '') + (cur ? '<span class="tag">NOW</span>' : '') + '</div></div><div class="adj">' + (cur ? '' : jumpBtn(i)) + '</div></li>';
     }).join('');
     var lead = leads(), lh = '<div class="leadline' + (lead ? '' : ' other') + '">' + (lead ? '<span>Timers run on this screen.</span>' :
       '<span>Timers run on the other host screen' + (LEASE && LEASE.dev ? ' (' + esc(LEASE.dev) + ')' : '') + '.</span><button class="btn ghost sm" data-act="take-lead">Run timers here</button>') + '</div>';
@@ -750,13 +801,14 @@
       } else {
         body = '<textarea id="t-' + esc(it.key) + '" data-item="' + esc(it.key) + '" data-field="text" data-core="1" placeholder="What the room reads on screen">' + esc(it.text || '') + '</textarea>';
       }
-      return '<div class="itm' + (off ? ' off' : '') + '"><div class="head"><input type="text" maxlength="40" value="' + esc(it.title) + '" data-item="' + esc(it.key) + '" data-field="title" data-core="1" aria-label="Title"><span class="tag">' + (it.type === 'story' ? 'STORY' : 'GAME') + '</span></div>' +
+      return '<div class="itm' + (off ? ' off' : '') + '"><div class="head"><input type="text" maxlength="40" value="' + esc(it.title) + '" data-item="' + esc(it.key) + '" data-field="title" data-core="1" aria-label="Title"><span class="tag">' + tagOf(it) + '</span></div>' +
         '<div class="row" style="margin-top:8px"><label class="check" style="margin:0"><input type="checkbox" data-act="toggle" data-key="' + esc(it.key) + '"' + (off ? '' : ' checked') + '> On tonight</label>' +
         (it.type === 'game' && NAR && NAR.has(it.game) ? '<label class="check" style="margin:0"><input type="checkbox" data-act="toggle-intro" data-key="' + esc(it.key) + '"' + (it.intro === false ? '' : ' checked') + '> Narrated intro</label>' : '') + '<span style="flex:1"></span>' +
         '<button class="btn ghost sm" data-act="up" data-key="' + esc(it.key) + '"' + (i === 0 ? ' disabled' : '') + ' aria-label="Move up">↑</button><button class="btn ghost sm" data-act="down" data-key="' + esc(it.key) + '"' + (i === n - 1 ? ' disabled' : '') + ' aria-label="Move down">↓</button><button class="btn ghost sm" data-act="del" data-key="' + esc(it.key) + '" aria-label="Remove">✕</button></div>' + body + '</div>';
     }).join('') || '<p class="hint">Nothing in the lineup yet.</p>';
-    var opts = Object.keys(HOB.games).map(function (id) { return '<option value="' + esc(id) + '">' + esc(HOB.games[id].name) + '</option>'; }).join('');
-    html += '<div class="row" style="margin-top:12px"><select id="add-game" aria-label="Game to add">' + opts + '</select><button class="btn sm" data-act="add-game">Add game</button><button class="btn sm ghost" data-act="add-story">Add story card</button></div></div>';
+    var opts = Object.keys(HOB.games).filter(function (id) { return !HOB.games[id].interlude; }).map(function (id) { return '<option value="' + esc(id) + '">' + esc(HOB.games[id].name) + '</option>'; }).join('');
+    html += '<div class="row" style="margin-top:12px"><select id="add-game" aria-label="Game to add">' + opts + '</select><button class="btn sm" data-act="add-game">Add game</button><button class="btn sm ghost" data-act="add-story">Add story card</button>' +
+      (HOB.games.choice ? '<button class="btn sm ghost" data-act="add-choice">Add choice interlude</button>' : '') + '</div><p class="hint">A choice interlude goes between games: every guest secretly picks one of two options and the TV reveals the split. Move it into place with the arrows.</p></div>';
     el.innerHTML = html;
   }
 
@@ -842,6 +894,13 @@
     else if (a === 'up' || a === 'down') editPlan(function (p) { var i = p.items.findIndex(function (x) { return x.key === key; }), j = a === 'up' ? i - 1 : i + 1; if (i < 0 || j < 0 || j >= p.items.length) return; var t = p.items[i]; p.items[i] = p.items[j]; p.items[j] = t; });
     else if (a === 'del') editPlan(function (p) { p.items = p.items.filter(function (x) { return x.key !== key; }); });
     else if (a === 'add-game') { var gid = $('#add-game') && $('#add-game').value; if (gid && HOB.games[gid]) editPlan(function (p) { p.items.push({ key: 'k' + rid(), type: 'game', game: gid, enabled: true, title: HOB.games[gid].name }); }); }
+    else if (a === 'add-choice' && HOB.games.choice) editPlan(function (p) {
+      // a new interlude gets a dilemma the lineup does not use yet
+      var used = p.items.filter(function (x) { return x.game === 'choice'; }).map(function (x) { return (x.settings || {}).dilemma || 'share'; });
+      var ord = (window.HOBChoice && HOBChoice.ORDER) || ['share'], d = ord.find(function (k) { return used.indexOf(k) < 0; }) || ord[0];
+      var name = window.HOBChoice ? HOBChoice.DILEMMAS[d].name : 'Choice';
+      p.items.push({ key: 'k' + rid(), type: 'game', game: 'choice', enabled: true, title: name, settings: { dilemma: d } });
+    });
     else if (a === 'add-story') editPlan(function (p) { p.items.push({ key: 'k' + rid(), type: 'story', enabled: true, title: 'Interlude', text: 'Write what the room reads here.' }); });
     else if (a === 'preset') editPlan(function (p) { var it = p.items.find(function (x) { return x.key === b.dataset.item; }); if (it) { it.settings = it.settings || {}; it.settings[b.dataset.field] = +b.dataset.v; } });
     else if (a === 'adj') adjust(b.dataset.id, +b.dataset.d);
@@ -879,6 +938,11 @@
       if (t.type === 'checkbox') v = t.checked;
       else if (t.dataset.type === 'number') { v = parseInt(t.value, 10); if (!isFinite(v)) return; if (t.min !== '') v = Math.max(+t.min, v); if (t.max !== '') v = Math.min(+t.max, v); }
       else v = t.value;
+      // a choice interlude still named after its dilemma follows it to the new one
+      if (isChoice(it) && t.dataset.field === 'dilemma' && window.HOBChoice) {
+        var D = HOBChoice.DILEMMAS, was = D[(it.settings || {}).dilemma || 'share'];
+        if (D[v] && (!it.title || (was && it.title === was.name) || it.title === 'Choice')) it.title = D[v].name;
+      }
       it.settings = it.settings || {}; it.settings[t.dataset.field] = v;
     });
   }
@@ -913,7 +977,8 @@
       h = tvHead('Interlude', esc(it.title)) + '<div class="tv-story pre">' + esc(it.text || '') + '</div>';
     } else if (it && it.type === 'game') {
       var gn = gameNumber(it);
-      h = tvHead((gn ? 'After ' + gn.replace('Game', 'game') + ' · ' : '') + esc(it.title) + ' complete', 'Overall standings') + tvOverallHTML('between:' + NS.run);
+      var wn = Object.keys(wagerGains(it.key)).length ? ' · Double or Safe paid out' : '';
+      h = tvHead((gn ? 'After ' + gn.replace('Game', 'game') + ' · ' : isChoice(it) ? 'After the choice · ' : '') + esc(it.title) + ' complete' + wn, 'Overall standings') + tvOverallHTML('between:' + NS.run);
     } else {
       var img = ''; try { img = qrDataUrl(10); } catch (e) { }
       h = tvHead('', 'Scan to join') + '<div class="tv-lobby"><div class="tv-qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '<div class="tv-code">' + esc(ROOM) + '</div><div class="tv-url">' + esc(joinUrl().replace(/^https?:\/\//, '')) + '</div></div>' +

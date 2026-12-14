@@ -15,6 +15,30 @@
   var now = function () { return _dn() + OFFSET; };
   var PL = [], ROSTER = [], PH = {}, PLAN = null, DEFAULT = null, NS = { mode: 'lobby' }, SC = { games: {}, runs: {}, adj: {} }, RV = { on: false, shown: 0 }, RUN = null;
   var OPEN = new Set(), resetArm = 0;
+  /* Host access. Each room has a host code (rooms/CODE/host/pin) that opens the host screen on any device.
+     Several host screens can be open at once (say a phone and an iPad); one of them, the timer host,
+     holds host/lease and is the only one that ends timed phases. Another host screen takes over if it
+     goes quiet for LEASE_MS (a phone locks, a tab goes to the background) or when asked to. */
+  var HPIN = null, LEASE = null, gotHost = false, LEASE_MS = 12000, TAB = null, leadWas = null;
+  var deviceLabel = function () {
+    var u = navigator.userAgent || '';
+    if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return 'iPad';
+    if (/iPhone/.test(u)) return 'iPhone';
+    if (/Android/.test(u)) return /Mobile/.test(u) ? 'Android phone' : 'Android tablet';
+    if (/Macintosh/.test(u)) return 'Mac'; if (/Windows/.test(u)) return 'Windows PC';
+    return 'another device';
+  };
+  var newPin = function () { var n = ''; for (var i = 0; i < 6; i++) n += Math.floor(Math.random() * 10); return n; };
+  var cleanPin = function (v) { return String(v == null ? '' : v).replace(/\D/g, '').slice(0, 6); };
+  function leads() { return isHost && !!LEASE && LEASE.id === TAB; }
+  function beat(force) {
+    if (!isHost || !TAB || !gotHost) return; // wait to see the current lease before claiming it
+    var t = now(), mine = LEASE && LEASE.id === TAB, stale = !LEASE || !LEASE.at || t - LEASE.at > LEASE_MS;
+    if (!(force || mine || stale)) return;
+    var l = { id: TAB, dev: deviceLabel(), at: t };
+    if (!mine) LEASE = l; // claim at once; the snapshot settles a tie between two screens
+    db.doc('host/lease').set(l);
+  }
 
   /* ---------- small helpers ---------- */
   function flash(t) {
@@ -399,7 +423,7 @@
     var run = NS.run, key = it.key, title = it.title || reg.name;
     RUN = { run: run, key: key, store: store, inst: null, settingsCbs: [], playerCbs: [], totalsCbs: [], timers: [], sjson: JSON.stringify(it.settings || {}) };
     var ctx = {
-      code: ROOM, myId: myId, isHost: isHost, isTV: isTV, db: store, hostEl: hEl, playerEl: pEl, tvEl: tEl, currency: CURRENCY, run: run,
+      code: ROOM, myId: myId, isHost: isHost, isTV: isTV, leads: leads, db: store, hostEl: hEl, playerEl: pEl, tvEl: tEl, currency: CURRENCY, run: run,
       now: now, esc: esc, flash: flash, enqueue: enq,
       setSettings: function (patch) { if (isHost) editPlan(function (p) { var x = p.items.find(function (i) { return i.key === key; }); if (x) { x.settings = Object.assign(x.settings || {}, patch); } }); },
       settings: function () { var cur = itemByKey(key); return settingsOf(cur || it); },
@@ -521,7 +545,9 @@
       var cur = NS.mode === 'play' && NS.key === i.key;
       return '<li><div><div class="who">' + esc(i.title) + '<span class="tag">' + (i.type === 'story' ? 'STORY' : 'GAME') + '</span>' + (i.enabled === false ? '<span class="tag">OFF</span>' : '') + (cur ? '<span class="tag">NOW</span>' : '') + '</div></div><div class="adj">' + (cur ? '' : jumpBtn(i)) + '</div></li>';
     }).join('');
-    $('#h-night').innerHTML = '<div class="timerhead"><span class="lab">' + status + '</span></div><div class="stat" style="margin:8px 0 14px"><div><b>' + PL.length + '</b> <span>at the table</span></div><div><b>' + enabled + '</b> <span>items on tonight</span></div></div><div class="row">' + btns + '</div>' +
+    var lead = leads(), lh = '<div class="leadline' + (lead ? '' : ' other') + '">' + (lead ? '<span>Timers run on this screen.</span>' :
+      '<span>Timers run on the other host screen' + (LEASE && LEASE.dev ? ' (' + esc(LEASE.dev) + ')' : '') + '.</span><button class="btn ghost sm" data-act="take-lead">Run timers here</button>') + '</div>';
+    $('#h-night').innerHTML = '<div class="timerhead"><span class="lab">' + status + '</span></div>' + lh + '<div class="stat" style="margin:8px 0 14px"><div><b>' + PL.length + '</b> <span>at the table</span></div><div><b>' + enabled + '</b> <span>items on tonight</span></div></div><div class="row">' + btns + '</div>' +
       recoveryHTML(it) +
       (its.length ? '<div class="h3">Lineup. Tap Run now to change course.</div><ul class="plist">' + list + '</ul>' : '');
     $('#game-host').hidden = !(RUN && isHost && NS.phase === 'running');
@@ -573,18 +599,28 @@
   /* ---------- invites ---------- */
   function joinUrl() { return location.origin + location.pathname + '?room=' + ROOM; }
   function tvUrl() { return joinUrl() + '&tv=1'; }
-  function qrDataUrl(size) { var qr = qrcode(0, 'M'); qr.addData(joinUrl()); qr.make(); return qr.createDataURL(size, 2); }
+  function hostUrl() { return joinUrl() + '&host=' + (HPIN || ''); }
+  function qrDataUrl(size, url) { var qr = qrcode(0, 'M'); qr.addData(url || joinUrl()); qr.make(); return qr.createDataURL(size, 2); }
+  var pinShown = false;
+  function hostCard() {
+    if (!HPIN) return '<div class="card"><h2>Host from another device</h2><p class="hint">Setting up the host code…</p></div>';
+    var img = ''; if (pinShown) try { img = qrDataUrl(5, hostUrl()); } catch (e) { }
+    return '<div class="card" id="host-access"><h2>Host from another device</h2><p>Run the night from your phone while the iPad shows the TV, or from both. On the other device, open the start page, tap <b>Host an existing room</b> and enter room <b>' + esc(ROOM) + '</b> with this host code. Or scan the QR code with that device.</p>' +
+      (pinShown ? '<div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to host this room">' : '') + '</div><div><div class="h3" style="margin-top:0">Host code</div><div class="code" id="host-pin">' + esc(HPIN) + '</div><div class="row"><button class="btn sm" data-act="copy-host">Copy host link</button><button class="btn sm ghost" data-act="show-pin">Hide</button></div></div></div>' :
+        '<div class="row"><button class="btn sm" data-act="show-pin">Show host code</button></div>') +
+      '<p class="hint">Keep the code off the TV: anyone with it can run the night. Every host screen can use every button. One of them keeps the game timers. The Run tab says which one, and another screen takes over on its own if that one locks or closes.</p></div>';
+  }
   function renderInvite() {
     var img = ''; try { img = qrDataUrl(6); } catch (e) { }
-    $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show QR on screen</button><a class="btn sm ghost" href="' + esc(tvUrl()) + '" target="_blank" rel="noopener">Open TV screen</a></div></div></div><p class="hint">Open the TV screen link on the computer connected to the TV once. It follows the whole night on its own: the lobby, each game, standings after every round, the overall leaderboard after every game, and the final reveal (run it from the Run tab when the night ends). Host from a second device by opening the join link with &amp;host=1 added.</p></div>' +
+    $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show QR on screen</button><a class="btn sm ghost" href="' + esc(tvUrl()) + '" target="_blank" rel="noopener">Open TV screen</a></div></div></div><p class="hint">Open the TV screen link on the computer connected to the TV once. It follows the whole night on its own: the lobby, each game, standings after every round, the overall leaderboard after every game, and the final reveal (run it from the Run tab when the night ends).</p></div>' + hostCard() +
       '<div class="card"><h2>Guest list and photo booth</h2><p>Load the guest list with a default photo each, then take everyone\'s photo as they arrive. Guests on the list tap their name to join.</p><div class="row"><a class="btn sm" href="booth.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the photo booth</a></div></div>' +
       '<div class="card"><h2>Narrator</h2><p>Every game opens with a narrated intro on the TV. Read and hear each line with tonight\'s settings, pick the voice, and check which lines have recordings.</p><div class="row"><a class="btn sm" href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the narrator</a></div></div>' +
       '<div class="card"><h2>Live leaderboard (optional)</h2><p>The TV screen already shows the standings. This page shows only the live leaderboard, for a second screen.</p><div class="row"><a class="btn sm ghost" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open leaderboard only</a></div></div>';
   }
-  function copyLink() {
-    var url = joinUrl();
-    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { flash('Link copied.'); }, function () { flash('Copy this link: ' + url); });
+  function copyText(url, ok) {
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { flash(ok); }, function () { flash('Copy this link: ' + url); });
   }
+  function copyLink() { copyText(joinUrl(), 'Link copied.'); }
   function showBig() { try { $('#bigqr').src = qrDataUrl(12); } catch (e) { } $('#bigcode').textContent = ROOM; $('#big').hidden = false; }
 
   /* ---------- host actions (delegated) ---------- */
@@ -617,6 +653,9 @@
     else if (a === 'addbots') addBots(Math.min(20, Math.max(1, parseInt($('#botn').value, 10) || 12)));
     else if (a === 'clearbots') clearBots();
     else if (a === 'copy') copyLink();
+    else if (a === 'take-lead') { beat(true); flash('This screen runs the timers now.'); sched(); }
+    else if (a === 'copy-host') copyText(hostUrl(), 'Host link copied.');
+    else if (a === 'show-pin') { pinShown = !pinShown; renderInvite(); }
     else if (a === 'present') showBig();
     else if (a === 'reset-night') {
       if (_dn() < resetArm) { resetArm = 0; b.textContent = 'Reset the night and all scores'; resetNight(); }
@@ -752,6 +791,21 @@
         });
       })();
     };
+    var hostOld = function () {
+      var c = $('#hj-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), pin = cleanPin($('#hj-pin').value), m = $('#hj-msg');
+      if (!c || !pin) { m.textContent = 'Enter the room code and the host code.'; return; }
+      $('#hj-btn').disabled = true; m.textContent = 'Checking…';
+      fb.hostPin(c).then(function (real) {
+        if (real && cleanPin(real) === pin) {
+          try { localStorage.setItem('mp-host-' + c, '1'); } catch (e) { }
+          location.href = '?room=' + c; return;
+        }
+        $('#hj-btn').disabled = false;
+        m.textContent = real ? 'That host code does not match room ' + c + '.' : 'No room ' + c + ' with a host code. Check the room code.';
+      }, function () { $('#hj-btn').disabled = false; m.textContent = 'Could not reach the game. Try again.'; });
+    };
+    $('#hj-btn').onclick = hostOld;
+    $('#hj-pin').onkeydown = function (e) { if (e.key === 'Enter') hostOld(); };
     var join = function () { var c = $('#join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); if (c) location.href = '?room=' + c; };
     $('#join-btn').onclick = join;
     $('#join-code').onkeydown = function (e) { if (e.key === 'Enter') join(); };
@@ -787,10 +841,27 @@
       if (!myId) { myId = 'p' + Math.random().toString(36).slice(2, 10) + _dn().toString(36); localStorage.setItem('mp-id', myId); }
       myName = localStorage.getItem('mp-name') || '';
     } catch (e) { myId = 'p' + Math.random().toString(36).slice(2, 12); }
-    if (!isTV) try {
-      isHost = localStorage.getItem('mp-host-' + ROOM) === '1' || params.get('host') === '1';
-      if (isHost) localStorage.setItem('mp-host-' + ROOM, '1');
-    } catch (e) { isHost = params.get('host') === '1'; }
+    if (!isTV) {
+      try { isHost = localStorage.getItem('mp-host-' + ROOM) === '1'; } catch (e) { }
+      var want = params.get('host');
+      if (want && !isHost) {
+        // a host link (?host=CODE) or a fresh room (?host=1 before any host code exists): check, then reload clean
+        $('#role').textContent = 'checking host code';
+        var bare = location.pathname + '?room=' + ROOM;
+        fb.hostPin(ROOM).then(function (real) {
+          var ok = real ? cleanPin(real) === cleanPin(want) : want === '1';
+          if (ok) try { localStorage.setItem('mp-host-' + ROOM, '1'); } catch (e) { }
+          else try { sessionStorage.setItem('hob-flash', 'That host code does not match this room. You joined as a guest.'); } catch (e) { }
+          location.replace(bare);
+        }, function () { location.replace(bare); });
+        return;
+      }
+      if (want) history.replaceState(null, '', location.pathname + '?room=' + ROOM);
+      try { var fl = sessionStorage.getItem('hob-flash'); if (fl) { sessionStorage.removeItem('hob-flash'); setTimeout(function () { flash(fl); }, 50); } } catch (e) { }
+    }
+    if (isHost) {
+      try { TAB = sessionStorage.getItem('hob-tab'); if (!TAB) { TAB = 't' + rid(); sessionStorage.setItem('hob-tab', TAB); } } catch (e) { TAB = 't' + rid(); }
+    }
     $('#role').textContent = (isHost ? 'host · ' : 'room ') + ROOM;
 
     document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
@@ -822,6 +893,18 @@
 
     var err = function (e) { flash('Lost connection to the game (' + ((e && e.code) || 'error') + ').'); };
     var slow = setTimeout(function () { if (!gotState) flash('Still trying to reach the game…'); }, 10000);
+    if (isHost) {
+      db.doc('host').onSnapshot(function (s) {
+        var d = (s.exists && s.data()) || {};
+        if (!d.pin) { enq(function () { return db.doc('host/pin').set(newPin()); }); return; }
+        if (d.pin !== HPIN) { HPIN = String(d.pin); renderInvite(); }
+        LEASE = d.lease || null;
+        if (!gotHost) { gotHost = true; beat(); }
+        var l = leads(); if (l !== leadWas) { leadWas = l; sched(); }
+      }, err);
+      beat(); setInterval(function () { beat(); }, 4000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) beat(); });
+    }
     db.doc('night/state').onSnapshot(function (s) { gotState = true; clearTimeout(slow); NS = s.exists ? s.data() : { mode: 'lobby' }; syncRun(); tvIntroSync(); sched(); }, err);
     db.doc('night/reveal').onSnapshot(function (s) { RV = s.exists && s.data() ? s.data() : { on: false, shown: 0 }; sched(); }, err);
     db.doc('night/plan').onSnapshot(function (s) {

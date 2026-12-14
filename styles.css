@@ -943,3 +943,13 @@ details.del-old[open] summary{margin-bottom:8px;color:var(--ink)}
 #my-rooms .mr-warn{flex-basis:100%;margin:0}
 #my-rooms .mr-who{margin-top:12px}
 #my-rooms .linkbtn{padding:0;font:inherit;letter-spacing:0;text-transform:none;color:var(--ink)}
+
+/* ---------- standard playing cards (core/cards.js, Memory Poker "Card design: Standard") ---------- */
+.cd{display:block;width:100%;height:100%;overflow:visible}
+.cd text{font-family:var(--display),Impact,'Arial Narrow',sans-serif;font-weight:400}
+.pc.std,.xc.std{padding:0;gap:0;overflow:hidden}
+.pc.std .cd,.xc.std .cd{position:absolute;inset:0}
+/* the letter moves to the empty top-right corner, as a red VCT tag, so it never covers the corner index */
+.pc.std .lt{left:auto;bottom:auto;right:0;top:0;background:#FF4655;color:#fff;padding:1px 5px 2px;font:400 13px/1.1 var(--display);letter-spacing:.02em}
+#tv .pc.std .lt{right:0;bottom:auto;top:0;padding:.2vh .7vh .3vh;font:400 calc(var(--cw)*.16)/1.1 var(--display)}
+.xc.std u{left:auto;right:0;top:0;background:#FF4655;color:#fff;padding:.2vh .7vh .3vh;font:400 calc(var(--cw)*.16)/1.1 var(--display)}

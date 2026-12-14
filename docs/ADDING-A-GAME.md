@@ -15,7 +15,8 @@ HOB.register({
     { key: 'rounds', label: 'Rounds', type: 'number', min: 1, max: 20, presets: [3, 5] },
     { key: 'title', label: 'Label', type: 'text' },
     { key: 'hard', label: 'Hard mode', type: 'checkbox' },
-    { key: 'list', label: 'Long text', type: 'textarea', hint: 'Optional help line' }
+    { key: 'list', label: 'Long text', type: 'textarea', hint: 'Optional help line' },
+    { key: 'look', label: 'A choice', type: 'select', options: [{ v: 'a', label: 'Option A' }, { v: 'b', label: 'Option B' }], hint: 'Optional help line' }
   ],
   create(ctx) {
     // build UI into ctx.playerEl (everyone) and ctx.hostEl (host only, otherwise null)

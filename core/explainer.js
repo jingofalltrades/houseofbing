@@ -7,19 +7,21 @@
   'use strict';
   var SCENES = typeof window !== 'undefined' ? window.HOB_SCENES : require('../narration/scenes.js');
   var SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
+  var CARDS = typeof window !== 'undefined' ? window.HOBCards : require('./cards.js');
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function st(o) { return ' style="--d:' + (o.d || 0) + (o.style ? ';' + o.style : '') + '"'; }
 
   /* ---------- drawing helpers handed to every scene ---------- */
   function card(c, o) {
     o = o || {}; var r = c[0] === 'T' ? '10' : c[0], s = c[1];
+    if (o.std && CARDS) return '<div class="xc std' + (s === 'H' || s === 'D' ? ' red' : '') + (o.cls ? ' ' + o.cls : '') + '"' + st(o) + '>' + CARDS.svg(c) + (o.l ? '<u>' + esc(o.l) + '</u>' : '') + '</div>';
     return '<div class="xc' + (s === 'H' || s === 'D' ? ' red' : '') + (o.cls ? ' ' + o.cls : '') + '"' + st(o) + '><b>' + r + '</b><i>' + SUIT[s] + '</i>' + (o.l ? '<u>' + esc(o.l) + '</u>' : '') + '</div>';
   }
   function back(l, o) { o = o || {}; return '<div class="xc back' + (o.cls ? ' ' + o.cls : '') + '"' + st(o) + '><span>' + esc(l) + '</span></div>'; }
   /* A card that turns over at its delay: face up to its lettered back, or with cls 'reveal' the other way. */
   function flip(c, l, o) {
     o = o || {};
-    return '<div class="xf' + (o.cls ? ' ' + o.cls : '') + '"' + st(o) + '><div class="xf-in">' + card(c, { cls: 'f-front' }) + back(l, { cls: 'f-back' }) + '</div></div>';
+    return '<div class="xf' + (o.cls ? ' ' + o.cls : '') + '"' + st(o) + '><div class="xf-in">' + card(c, { cls: 'f-front', std: o.std }) + back(l, { cls: 'f-back' }) + '</div></div>';
   }
   /* Tickets as a stack of small diamonds (the pieces in the explainer diagrams). */
   function pips(n, o) {
@@ -43,7 +45,11 @@
     var fn = name === 'title' ? title : G[name]; if (!fn) return '';
     var ps = (ctx.players || []).slice(0, 2);
     while (ps.length < 2) ps.push({ id: 'example-' + ps.length, name: 'Player ' + (ps.length + 1) });
-    var k = { card: card, back: back, flip: flip, pips: pips, esc: esc, players: ps, title: ctx.title || '', gameNo: ctx.gameNo || '', face: ctx.face || function () { return ''; } };
+    // the game's card design: scenes call k.card / k.flip as before and get the standard faces when it is set
+    var std = ctx.cardStyle === 'standard';
+    var kcard = function (c, o) { return card(c, std ? Object.assign({}, o, { std: true }) : o); };
+    var kflip = function (c, l, o) { return flip(c, l, std ? Object.assign({}, o, { std: true }) : o); };
+    var k = { card: kcard, back: back, flip: kflip, pips: pips, esc: esc, players: ps, title: ctx.title || '', gameNo: ctx.gameNo || '', face: ctx.face || function () { return ''; } };
     return '<div class="xp-scene xp-' + name + '" data-scene="' + name + '">' + fn(f, k) + '</div>';
   }
 

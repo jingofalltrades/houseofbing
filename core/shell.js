@@ -182,7 +182,7 @@
      two guests at the table, so the example uses real faces. */
   function tvExplainerHTML(it, ls, i, L, f, gn) {
     var players = PL.slice().sort(function (a, b) { return (a.joinedAt || 0) - (b.joinedAt || 0) || String(a.id).localeCompare(String(b.id)); }).slice(0, 2);
-    var stage = HOBExplainer.html(it.game, L, f, { players: players, face: function (p) { return face(p, 'tile'); }, title: it.title, gameNo: gn });
+    var stage = HOBExplainer.html(it.game, L, f, { players: players, face: function (p) { return face(p, 'tile'); }, title: it.title, gameNo: gn, cardStyle: settingsOf(it).cardStyle });
     var pips = ls.map(function (x, j) { return '<i class="' + (j < i ? 'done' : j === i ? 'on' : '') + '"></i>'; }).join('');
     var isTitle = (L.scene || (L.show === 'title' ? 'title' : '')) === 'title';
     return '<div class="nar xp' + (isTitle ? ' xp-is-title' : '') + '" data-line="' + i + '" data-k="' + TVN.k + '">' +
@@ -730,6 +730,8 @@
   function fieldHTML(it, f, v) {
     var id = 'f-' + it.key + '-' + f.key;
     if (f.type === 'textarea') return '<div class="wide"><label for="' + id + '">' + esc(f.label) + '</label><textarea id="' + id + '" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-type="textarea"' + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>' + esc(v) + '</textarea>' + (f.hint ? '<p class="hint">' + esc(f.hint) + '</p>' : '') + '</div>';
+    if (f.type === 'select') return '<div class="wide"><label for="' + id + '">' + esc(f.label) + '</label><select id="' + id + '" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-type="select">' +
+      (f.options || []).map(function (o) { return '<option value="' + esc(o.v) + '"' + (String(v) === String(o.v) ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('') + '</select>' + (f.hint ? '<p class="hint">' + esc(f.hint) + '</p>' : '') + '</div>';
     if (f.type === 'checkbox') return '<label class="check wide"><input type="checkbox" id="' + id + '" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '"' + (v ? ' checked' : '') + '> ' + esc(f.label) + '</label>';
     var pre = (f.presets || []).map(function (n) { return '<button class="btn sm' + (+v === n ? '' : ' ghost') + '" data-act="preset" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-v="' + n + '">' + n + '</button>'; }).join('');
     return '<div class="' + (f.type === 'text' ? 'wide' : '') + '"><label for="' + id + '">' + esc(f.label) + '</label><input id="' + id + '" type="' + (f.type === 'number' ? 'number' : 'text') + '"' + (f.min != null ? ' min="' + f.min + '"' : '') + (f.max != null ? ' max="' + f.max + '"' : '') + ' value="' + esc(v) + '" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-type="' + f.type + '">' + (pre ? '<div class="row" style="margin-top:6px">' + pre + '</div>' : '') + '</div>';

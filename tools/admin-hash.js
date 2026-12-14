@@ -2,6 +2,7 @@
 /* Set or change the site-wide admin passcode (unlocks Setup and Delete an old room on the start page).
    Run: node tools/admin-hash.js          (asks for the passcode, writes admin-config.js)
         node tools/admin-hash.js --print  (prints the file instead of writing it)
+   Optional: the start page's Admin link can set the passcode in the database without a computer.
    Only a salted, stretched hash goes in the repo, never the passcode. Commit admin-config.js and
    deploy. Changing the passcode locks every device that had unlocked with the old one. */
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), readline = require('readline');

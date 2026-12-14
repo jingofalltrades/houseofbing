@@ -1,8 +1,9 @@
 /* HOBAdmin: the site-wide admin passcode (not a room's host code). It unlocks the start page's
    Setup card (narrator) and Delete an old room, and the narrator page itself.
-   admin-config.js holds only a salted, stretched hash of the passcode (window.HOB_ADMIN =
-   {salt, iter, hash}); make it with `node tools/admin-hash.js`. Unlocking is remembered on the
-   device (localStorage) until Lock, or until the passcode changes.
+   Only a salted, stretched hash is stored: in the database at site/admin (set and changed from the
+   start page's Admin link), or in admin-config.js if that sets window.HOB_ADMIN (from
+   `node tools/admin-hash.js`; it wins over the database). Unlocking is remembered on the
+   device (localStorage) until Lock, or until the passcode changes. Call load() first.
    This is a static site: the check runs in the browser, so it hides the tools from guests but does
    not stop someone who reads the source and edits their own browser storage.
    Pure-JS SHA-256 so it works on plain http too (crypto.subtle needs https). Works in node. */
@@ -61,24 +62,136 @@
     return hex(h);
   }
 
-  var KEY = 'hob-admin';
-  function config() { var c = root.HOB_ADMIN; return c && c.hash && c.salt ? c : null; }
+  /* Where the passcode hash lives: admin-config.js if it sets one, otherwise the database at
+     site/admin (set from the start page's Admin link, no computer needed):
+       site/admin/pub  = {salt, iter, hash}   readable, used to check the passcode
+       site/admin/wkey = derive(pass, salt + ':write')   not readable; database.rules.json only lets a
+                         write replace site/admin when it carries proof = the current wkey, so changing
+                         the passcode needs the current one. The first set is open until someone sets it. */
+  var KEY = 'hob-admin', ITER = 200000, PATH = 'site/admin';
+  var st = { cfg: null, source: null, error: null, loaded: false };
+  function fileCfg() { var c = root.HOB_ADMIN; return c && c.hash && c.salt ? c : null; }
   function store() { try { return root.localStorage || null; } catch (e) { return null; } }
-  function unlocked() { var c = config(), s = store(); return !!(c && s && s.getItem(KEY) === c.hash); }
+  function db() {
+    var fb = root.firebase, cfg = root.FIREBASE_CONFIG;
+    if (!fb || !fb.database) return null;
+    if (fb.apps ? !fb.apps.length : !db.inited) { if (!cfg) return null; fb.initializeApp(cfg); db.inited = true; }
+    return fb.database();
+  }
+  function salt() {
+    var b = new Uint8Array(16), c = root.crypto;
+    if (c && c.getRandomValues) c.getRandomValues(b); else for (var i = 0; i < 16; i++) b[i] = Math.floor(Math.random() * 256);
+    return hex(Array.prototype.slice.call(b));
+  }
+  function later(f) { return new Promise(function (res, rej) { setTimeout(function () { try { res(f()); } catch (e) { rej(e); } }, 30); }); }
+  function denied(e) { return /permission/i.test(String((e && (e.code || e.message)) || e)); }
+
+  // Promise<config or null>; sets source ('file' | 'db' | null) and error ('rules' | 'offline' | null)
+  function load() {
+    var f = fileCfg();
+    if (f) { st = { cfg: f, source: 'file', error: null, loaded: true }; return Promise.resolve(f); }
+    var d = db();
+    if (!d) { st = { cfg: null, source: null, error: 'offline', loaded: true }; return Promise.resolve(null); }
+    return d.ref(PATH + '/pub').once('value').then(function (s) {
+      var v = s.val(); st = { cfg: v && v.hash && v.salt ? v : null, source: v ? 'db' : null, error: null, loaded: true }; return st.cfg;
+    }, function (e) { st = { cfg: null, source: null, error: denied(e) ? 'rules' : 'offline', loaded: true }; return null; });
+  }
+  function configured() { return !!st.cfg; }
+  function unlocked() { var s = store(); return !!(st.cfg && s && s.getItem(KEY) === st.cfg.hash); }
   // resolves true when the passcode matches (and remembers it on this device)
   function unlock(pass) {
-    return new Promise(function (res) {
-      setTimeout(function () { // let "Checking…" paint before the hashing blocks for a moment
-        var c = config(); if (!c || !String(pass || '').trim()) return res(false);
-        var ok = derive(pass, c.salt, c.iter) === c.hash;
-        if (ok) { var s = store(); if (s) s.setItem(KEY, c.hash); }
-        res(ok);
-      }, 30);
+    return later(function () {
+      var c = st.cfg; if (!c || !String(pass || '').trim()) return false;
+      var ok = derive(pass, c.salt, c.iter) === c.hash;
+      if (ok) { var s = store(); if (s) s.setItem(KEY, c.hash); }
+      return ok;
     });
   }
   function lock() { var s = store(); if (s) s.removeItem(KEY); }
+  function record(pass) { var sa = salt(); return { pub: { salt: sa, iter: ITER, hash: derive(pass, sa, ITER) }, wkey: derive(pass, sa + ':write', ITER) }; }
+  // first set (only while nothing is set). Rejects with Error('taken' | 'rules' | 'file' | ...)
+  function setFirst(pass) {
+    if (fileCfg()) return Promise.reject(new Error('file'));
+    var d = db(); if (!d) return Promise.reject(new Error('offline'));
+    return load().then(function (c) {
+      if (c) throw new Error('taken');
+      if (st.error === 'rules') throw new Error('rules');
+      return later(function () { return record(pass); });
+    }).then(function (r) {
+      return d.ref(PATH).set(r).then(function () { return r; });
+    }).then(function (r) {
+      st = { cfg: r.pub, source: 'db', error: null, loaded: true }; var s = store(); if (s) s.setItem(KEY, r.pub.hash); return true;
+    }, function (e) { throw denied(e) ? new Error('rules') : e; });
+  }
+  // change: needs the current passcode. Rejects with Error('wrong' | 'rules' | 'file' | ...)
+  function change(oldPass, newPass) {
+    if (fileCfg()) return Promise.reject(new Error('file'));
+    var d = db(); if (!d) return Promise.reject(new Error('offline'));
+    return load().then(function (c) {
+      if (!c) throw new Error('unset');
+      return later(function () {
+        if (derive(oldPass, c.salt, c.iter) !== c.hash) throw new Error('wrong');
+        var r = record(newPass); r.proof = derive(oldPass, c.salt + ':write', c.iter); return r;
+      });
+    }).then(function (r) {
+      return d.ref(PATH).set(r).then(function () { return r; });
+    }).then(function (r) {
+      st = { cfg: r.pub, source: 'db', error: null, loaded: true }; var s = store(); if (s) s.setItem(KEY, r.pub.hash); return true;
+    }, function (e) { throw denied(e) ? new Error('rules') : e; });
+  }
+  /* The admin form, shared by the start page and narrator.html. mode: 'auto' (set when nothing is
+     set, else unlock) or 'change'. done() runs after a successful unlock, set or change. */
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  var MSG = {
+    rules: 'The database is not allowing an admin passcode yet. Publish the rules in database.rules.json in the Firebase console (Realtime Database, Rules tab), then reload.',
+    offline: 'Could not reach the database. Check the connection and reload.',
+    taken: 'Someone set an admin passcode a moment ago. Reload and unlock with it, or reset it in the Firebase console.',
+    wrong: 'That is not the current admin passcode.',
+    file: 'This passcode is set in admin-config.js. Change it there with node tools/admin-hash.js.'
+  };
+  function field(id, label, auto) { return '<label for="' + id + '">' + label + '</label><input id="' + id + '" type="password" autocomplete="' + auto + '">'; }
+  function mount(el, mode, done) {
+    el.innerHTML = '<p class="hint">Checking…</p>';
+    return load().then(function () {
+      var q = function (s) { return el.querySelector(s); }, html, go;
+      var form = function (body, btn) { return body + '<p class="hint adm-msg" role="status"></p><button class="btn block" data-adm="go">' + btn + '</button>'; };
+      var say = function (t) { q('.adm-msg').textContent = t; };
+      var busy = function (on) { q('[data-adm=go]').disabled = on; if (on) say('Working… this takes a second.'); };
+      var pair = function () {
+        var a = q('#adm-new').value, b = q('#adm-new2').value;
+        if (a.trim().length < 8) { say('Use at least 8 characters. A few words works well.'); return null; }
+        if (a.trim() !== b.trim()) { say('The two passcodes do not match.'); return null; }
+        return a;
+      };
+      var fail = function (e) { busy(false); var k = e && e.message; say(MSG[k] || ('Could not save: ' + (k || e))); };
+      if (mode === 'change') {
+        if (st.source === 'file') { el.innerHTML = '<p class="hint">' + MSG.file + '</p>'; return; }
+        html = form(field('adm-cur', 'Current admin passcode', 'current-password') + field('adm-new', 'New admin passcode', 'new-password') + field('adm-new2', 'New passcode again', 'new-password'), 'Change passcode');
+        go = function () { var p = pair(); if (p == null) return; busy(true); change(q('#adm-cur').value, p).then(function () { busy(false); done && done('changed'); }, fail); };
+      } else if (!st.cfg && st.error) {
+        el.innerHTML = '<p class="hint">' + esc(MSG[st.error]) + '</p>'; return;
+      } else if (!st.cfg) {
+        html = form('<p>No admin passcode is set for this site yet. Choose one now. Until it is set, anyone who opens this page could set it.</p>' +
+          field('adm-new', 'New admin passcode', 'new-password') + field('adm-new2', 'Type it again', 'new-password') +
+          '<p class="hint">Saved only as a scrambled (hashed) value. Write it down: it cannot be recovered, only reset in the Firebase console.</p>', 'Set admin passcode');
+        go = function () { var p = pair(); if (p == null) return; busy(true); setFirst(p).then(function () { busy(false); done && done('set'); }, fail); };
+      } else {
+        html = form(field('adm-pass', 'Admin passcode', 'current-password'), 'Unlock on this device');
+        go = function () {
+          busy(true); say('Checking…');
+          unlock(q('#adm-pass').value).then(function (ok) { busy(false); if (ok) { done && done('unlocked'); } else say('That is not the admin passcode.'); });
+        };
+      }
+      el.innerHTML = html;
+      q('[data-adm=go]').onclick = go;
+      el.querySelectorAll('input').forEach(function (i) { i.onkeydown = function (e) { if (e.key === 'Enter') go(); }; });
+      var first = q('input'); if (first && el.offsetParent) first.focus();
+    });
+  }
+  function source() { return st.source; }
+  function error() { return st.error; }
 
-  var api = { sha256: function (s) { return hex(sha256(utf8(s))); }, derive: derive, configured: function () { return !!config(); }, unlocked: unlocked, unlock: unlock, lock: lock };
+  var api = { sha256: function (s) { return hex(sha256(utf8(s))); }, derive: derive, load: load, configured: configured, source: source, error: error, unlocked: unlocked, unlock: unlock, lock: lock, setFirst: setFirst, change: change, mount: mount, ITER: ITER };
   root.HOBAdmin = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

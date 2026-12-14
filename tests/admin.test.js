@@ -14,7 +14,20 @@ test('derive: same passcode and salt give the same hash; trims spaces; salt matt
 });
 test('nothing unlocks without a configured passcode', async () => {
   globalThis.HOB_ADMIN = null;
+  await A.load();
   assert.strictEqual(A.configured(), false);
   assert.strictEqual(await A.unlock('anything'), false);
   assert.strictEqual(A.unlocked(), false);
+});
+test('admin-config.js wins and unlocks with its passcode', async () => {
+  const mem = {}; globalThis.localStorage = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; }, removeItem: k => { delete mem[k]; } };
+  globalThis.HOB_ADMIN = { salt: 'abc', iter: 10, hash: A.derive('party admin', 'abc', 10) };
+  await A.load();
+  assert.strictEqual(A.source(), 'file');
+  assert.strictEqual(await A.unlock('nope'), false);
+  assert.strictEqual(await A.unlock('party admin'), true);
+  assert.strictEqual(A.unlocked(), true);
+  A.lock(); assert.strictEqual(A.unlocked(), false);
+  await assert.rejects(A.change('party admin', 'something new'), /file/);
+  delete globalThis.localStorage; globalThis.HOB_ADMIN = null;
 });

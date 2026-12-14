@@ -1,3 +1,4 @@
-/* Site-wide admin passcode, stored only as a salted hash. Set or change it with: node tools/admin-hash.js
-   null = no passcode set yet, so Setup and Delete an old room stay hidden for everyone. */
+/* Optional site-wide admin passcode hash. Usually the passcode is set from the start page's Admin link and kept in
+   the database (site/admin); a hash set here (node tools/admin-hash.js) wins over that.
+   null = use the database one. */
 window.HOB_ADMIN = null;

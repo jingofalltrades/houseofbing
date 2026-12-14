@@ -137,7 +137,7 @@ function wav(sec) {
   // narrator page: lines, paths, recording found
   const np = await ctx.newPage(); watch(np, 'narrator');
   await np.goto('http://app.test/narrator.html?room=INTR');
-  await np.fill('#adm-pass', 'party admin'); await np.click('#adm-go');
+  await np.fill('#adm-pass', 'party admin'); await np.click('[data-adm=go]');
   await np.waitForSelector('.nl .tag.rec');
   const rec = await np.$$eval('.nl', ls => ls.filter(l => l.querySelector('.tag.rec')).map(l => l.querySelector('code').textContent));
   if (rec.length !== 1 || !/memory-poker\/open\.wav/.test(rec[0])) fail('recordings found ' + rec);

@@ -101,7 +101,7 @@ const PIC = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
   await put(host, 'rooms/OLD2', { players: { a: { name: 'A' } } });
   await put(host, 'rooms/KEEP', { host: { pin: '654321' }, players: { a: { name: 'A' } } });
   check(await host.isHidden('details.del-old'), 'Delete an old room is hidden until the admin passcode is entered');
-  await host.click('#adm-open'); await host.fill('#adm-pass', 'party admin'); await host.click('#adm-go');
+  await host.click('#adm-open'); await host.fill('#adm-pass', 'party admin'); await host.click('[data-adm=go]');
   await host.waitForSelector('details.del-old:visible');
   await host.click('details.del-old summary');
   await host.fill('#dr-code', 'old1'); await host.fill('#dr-pin', '000000'); await host.click('#dr-check');

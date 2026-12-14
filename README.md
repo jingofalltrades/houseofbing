@@ -6,12 +6,15 @@ Devil's Plan meets Jackbox Party. A night of party mini games on everyone's phon
 1. Create a Firebase project and add a Realtime Database (start in test mode, or paste `database.rules.json` into the Rules tab).
 2. Add a web app in Project settings and copy its `firebaseConfig` into `firebase-config.js`.
 3. Deploy on Vercel: import this repo, Framework Preset "Other", no build command.
-4. Set the site admin passcode: run `node tools/admin-hash.js`, type a passcode (8+ characters; a few words works well), then commit and push `admin-config.js`. Only a salted hash goes in the repo. Run it again to change the passcode; that locks every device that unlocked with the old one. Until a passcode is set, Setup and Delete an old room stay hidden for everyone.
+4. In the Firebase console, open Realtime Database > Rules, paste `database.rules.json` and Publish. This lets the site store the admin passcode (`site/admin`).
+5. Set the site admin passcode right away: open the site, tap **Admin** at the bottom of the start page, and type a passcode twice (8+ characters; a few words works well). Until it is set, anyone who opens the site could set it. Works from a phone or iPad.
 
 ### Admin tools
-The start page's Setup card (narrator page) and Delete an old room are hidden from visitors. Tap **Admin** at the bottom of the start page and enter the admin passcode to show them on that device; **Lock** hides them again. `narrator.html` asks for the same passcode. This is separate from each room's host code.
+The start page's Setup card (narrator page) and Delete an old room are hidden from visitors. Tap **Admin** at the bottom of the start page and enter the admin passcode to show them on that device; **Lock** hides them again, and **Change passcode** needs the current one. `narrator.html` asks for the same passcode. This is separate from each room's host code.
 
-How strong it is: this is a static site, so the check runs in the browser. It keeps guests from stumbling onto these tools. It does not stop someone determined who reads the site's code and edits their own browser storage, and the database rules are still open (anyone with a room code can change that room). The hash is stretched (200,000 rounds of SHA-256), so a long passcode can't be guessed from `admin-config.js` in practice; a short one could.
+Only a salted hash is stored, at `site/admin` in the database. The database rules let anyone set it while it is empty, and after that only replace it with proof of the current passcode. Forgot it: delete `site/admin` in the Firebase console (Realtime Database > Data) and set a new one. On a computer you can instead run `node tools/admin-hash.js` and commit `admin-config.js`; a passcode set there wins over the database one.
+
+How strong it is: this is a static site, so the check runs in the browser. It keeps guests from stumbling onto these tools. It does not stop someone determined who reads the site's code and edits their own browser storage, and the database rules are still open (anyone with a room code can change that room). The hash is stretched (200,000 rounds of SHA-256), so a long passcode can't be guessed from the stored hash in practice; a short one could.
 
 ## Run a night
 1. Open the site and tap **Create a room**. You get a four-letter code and a QR code (Invite tab).

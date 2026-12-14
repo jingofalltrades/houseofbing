@@ -5,6 +5,23 @@
         ".read": true,
         ".write": true
       }
+    },
+    "site": {
+      "admin": {
+        ".write": "!data.exists() || (newData.exists() && newData.child('proof').val() === data.child('wkey').val())",
+        ".validate": "newData.hasChildren(['pub', 'wkey']) && newData.child('proof').val() !== newData.child('wkey').val()",
+        "pub": {
+          ".read": true,
+          ".validate": "newData.hasChildren(['salt', 'iter', 'hash'])",
+          "salt": { ".validate": "newData.isString() && newData.val().length >= 16" },
+          "iter": { ".validate": "newData.isNumber() && newData.val() >= 1000" },
+          "hash": { ".validate": "newData.isString() && newData.val().length === 64" },
+          "$other": { ".validate": false }
+        },
+        "wkey": { ".validate": "newData.isString() && newData.val().length === 64" },
+        "proof": { ".validate": "newData.isString()" },
+        "$other": { ".validate": false }
+      }
     }
   }
 }

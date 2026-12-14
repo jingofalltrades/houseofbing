@@ -1029,26 +1029,24 @@
       }, function (e) { $('#dr-go').disabled = false; $('#dr-msg').textContent = 'Could not delete: ' + ((e && (e.message || e.code)) || e); });
     };
     // site-wide admin passcode (core/admin.js): shows Setup and Delete an old room on this device
-    var AD = window.HOBAdmin, adShow = function () {
+    var AD = window.HOBAdmin, adMode = '', adShow = function () {
       var on = !!(AD && AD.unlocked());
       document.querySelectorAll('#landing .admin-only').forEach(function (e) { e.hidden = !on; });
-      $('#adm-open').hidden = on; if (on) $('#adm-card').hidden = true;
+      $('#adm-open').hidden = on; if (on && adMode !== 'change') $('#adm-card').hidden = true;
     };
-    var adGo = function () {
-      var m = $('#adm-msg');
-      if (!AD || !AD.configured()) { m.textContent = 'No admin passcode is set for this site yet. Set one with node tools/admin-hash.js.'; return; }
-      $('#adm-go').disabled = true; m.textContent = 'Checking…';
-      AD.unlock($('#adm-pass').value).then(function (ok) {
-        $('#adm-go').disabled = false;
-        if (!ok) { m.textContent = 'That is not the admin passcode.'; return; }
-        $('#adm-pass').value = ''; m.textContent = ''; adShow();
+    var adOpen = function (mode) {
+      var c = $('#adm-card');
+      if (!c.hidden && adMode === mode) { c.hidden = true; adMode = ''; return; }
+      adMode = mode; c.hidden = false; $('#adm-title').textContent = mode === 'change' ? 'Change admin passcode' : 'Admin';
+      AD.mount($('#adm-body'), mode, function (what) {
+        adMode = ''; c.hidden = true; adShow();
+        flash(what === 'set' ? 'Admin passcode set. Admin tools are unlocked on this device.' : what === 'changed' ? 'Admin passcode changed. Other devices need the new one.' : 'Admin tools unlocked on this device.');
       });
     };
-    $('#adm-open').onclick = function () { $('#adm-card').hidden = !$('#adm-card').hidden; if (!$('#adm-card').hidden) $('#adm-pass').focus(); };
-    $('#adm-go').onclick = adGo;
-    $('#adm-pass').onkeydown = function (e) { if (e.key === 'Enter') adGo(); };
-    $('#adm-lock').onclick = function () { if (AD) AD.lock(); drStep(false); $('#dr-msg').textContent = ''; adShow(); };
-    adShow();
+    $('#adm-open').onclick = function () { if (AD) adOpen('auto'); };
+    $('#adm-change').onclick = function () { if (AD) adOpen('change'); };
+    $('#adm-lock').onclick = function () { if (AD) AD.lock(); drStep(false); $('#dr-msg').textContent = ''; adMode = ''; $('#adm-card').hidden = true; adShow(); };
+    if (AD) AD.load().then(adShow); else adShow();
     $('#hj-btn').onclick = hostOld;
     $('#hj-pin').onkeydown = function (e) { if (e.key === 'Enter') hostOld(); };
     var join = function () { var c = $('#join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); if (c) location.href = '?room=' + c; };

@@ -51,7 +51,7 @@
   }
 
   window.storeInit = function (cfg) {
-    firebase.initializeApp(cfg);
+    if (!firebase.apps || !firebase.apps.length) firebase.initializeApp(cfg);
     var rdb = firebase.database();
     return {
       room: function (code) { return make(rdb, 'rooms/' + code, null); },

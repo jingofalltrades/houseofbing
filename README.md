@@ -6,6 +6,7 @@ Devil's Plan meets Jackbox Party. A night of party mini games on everyone's phon
 1. Create a Firebase project and add a Realtime Database (start in test mode, or paste `database.rules.json` into the Rules tab).
 2. Add a web app in Project settings and copy its `firebaseConfig` into `firebase-config.js`.
 3. Deploy on Vercel: import this repo, Framework Preset "Other", no build command.
+4. For "Your rooms" on any device (optional Google sign-in on the start page): in Firebase, Authentication, Sign-in method, turn on Google; under Authentication, Settings, Authorized domains, add the site's domain (for example `yoursite.vercel.app`); and publish `database.rules.json` in the Realtime Database Rules tab (it adds `users/{uid}`, readable and writable only by that signed-in user). Without this the start page still lists rooms on the same device.
 
 ## Run a night
 1. Open the site and tap **Create a room**. You get a four-letter code and a QR code (Invite tab).
@@ -38,4 +39,4 @@ Add more: `docs/ADDING-A-GAME.md`.
 - `node tests/e2e-leaderboard.js`: plays Memory Poker rounds with bots in headless Chromium against `tests/fake-firebase.js` (an in-memory Firebase stand-in) and checks the board and the final reveal. Needs Playwright.
 
 ## Notes
-Rules are open on purpose for a private party. Before any public release, lock the database rules, add a host token and expire old rooms.
+Room rules are open on purpose for a private party (anyone with a room code can read or change that room, including its host code); only `users/{uid}` needs a sign-in. Before any public release, lock the database rules, add a host token and expire old rooms.

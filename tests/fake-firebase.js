@@ -1,4 +1,4 @@
-/* In-memory stand-in for the Firebase compat SDK (app + database), for browser tests only.
+/* In-memory stand-in for the Firebase compat SDK (app + database + Google sign-in), for browser tests only.
    The tree is mirrored to localStorage so several pages in one browser context share it. */
 (function () {
   var KEY = '__fakeRtdb';
@@ -45,6 +45,19 @@
   var dbObj = { ref: function (p) { return p === '.info/serverTimeOffset' ? { on: function (e, cb) { cb({ val: function () { return 0; } }); } } : ref(p); } };
   var database = function () { return dbObj; };
   database.ServerValue = { TIMESTAMP: TS };
-  window.firebase = { initializeApp: function () {}, database: database };
+  // Google sign-in stand-in: signInWithPopup signs in a fixed test user, kept in localStorage like the real SDK
+  var UKEY = '__fakeUser', authCbs = [], authObj = {
+    get currentUser() { return JSON.parse(localStorage.getItem(UKEY) || 'null'); },
+    onAuthStateChanged: function (cb) { authCbs.push(cb); var u = authObj.currentUser; setTimeout(function () { cb(u); }, 0); return function () { authCbs = authCbs.filter(function (f) { return f !== cb; }); }; },
+    signInWithPopup: function () {
+      var u = window.__fakeAuthUser || { uid: 'u-test', displayName: 'Test Person', email: 'test@example.com' };
+      localStorage.setItem(UKEY, JSON.stringify(u)); authCbs.forEach(function (cb) { cb(u); });
+      return Promise.resolve({ user: u });
+    },
+    signOut: function () { localStorage.removeItem(UKEY); authCbs.forEach(function (cb) { cb(null); }); return Promise.resolve(); }
+  };
+  var auth = function () { return authObj; };
+  auth.GoogleAuthProvider = function () { this.setCustomParameters = function () { }; };
+  window.firebase = { initializeApp: function () {}, database: database, auth: auth };
   window.__fakeTree = function () { return JSON.parse(JSON.stringify(tree)); };
 })();

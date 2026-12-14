@@ -844,5 +844,13 @@ details.nar-lines li .btn{flex:none}
 .card.danger .btn[aria-pressed="true"]{outline:2px solid var(--brass);outline-offset:-2px}
 .del-confirm{margin-top:12px;padding:12px;background:var(--brass-soft);border:1px solid var(--brass)}
 .del-confirm p{margin:0 0 10px}
-details.del-old summary{cursor:pointer;font:700 15px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
-details.del-old[open] summary{margin-bottom:8px;color:var(--ink)}
+
+/* start page: Your rooms */
+#my-rooms .myroom{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+#my-rooms .myroom:last-of-type{border-bottom:0}
+#my-rooms .mr-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+#my-rooms .mr-code{font:700 20px var(--mono);letter-spacing:.16em}
+#my-rooms .mr-acts{gap:6px;flex-wrap:wrap}
+#my-rooms .mr-warn{flex-basis:100%;margin:0}
+#my-rooms .mr-who{margin-top:12px}
+#my-rooms .linkbtn{background:none;border:0;padding:0;color:var(--ink);text-decoration:underline;font:inherit;cursor:pointer}

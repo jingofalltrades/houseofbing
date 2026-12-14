@@ -343,6 +343,7 @@
   function roomGone(msg) {
     GONE = true;
     try { localStorage.removeItem('mp-host-' + ROOM); sessionStorage.setItem('hob-flash', msg); } catch (e) { }
+    if (window.HOBRooms) HOBRooms.forget(ROOM);
     location.replace(location.pathname);
   }
 
@@ -433,10 +434,17 @@
     return tvBoardHTML(rows, { hidden: hid, just: just, delta: delta });
   }
 
+  // this phone's player goes on Your rooms (start page), with the room's host code to spot a reused room code
+  function recordMe() {
+    if (isTV || !window.HOBRooms) return;
+    var me = PL.find(function (p) { return p.id === myId && !p.bot; });
+    if (me) HOBRooms.remember(ROOM, { pid: myId, name: me.name, fp: HPIN });
+  }
+
   /* ---------- players ---------- */
   function newDeviceId() {
     myId = 'p' + Math.random().toString(36).slice(2, 10) + _dn().toString(36);
-    try { localStorage.setItem('mp-id', myId); } catch (e) { }
+    try { localStorage.setItem('mp-id', myId); sessionStorage.removeItem('hob-me-' + ROOM); } catch (e) { }
   }
   function joinPlayer(name) {
     // this device may still hold the id of a guest-list entry it gave back (Leave, the host, a reset):
@@ -491,7 +499,7 @@
       var d = s.exists ? s.data() : null;
       if (!d || !d.expected) { flash('Someone already took that name. Ask the host.'); return; }
       return db.doc('players/' + id).update({ expected: null, joinedAt: now() }).then(function () {
-        try { localStorage.setItem('mp-id', id); localStorage.setItem('mp-name', d.name || ''); } catch (e) { }
+        try { localStorage.setItem('mp-id', id); localStorage.setItem('mp-name', d.name || ''); sessionStorage.removeItem('hob-me-' + ROOM); } catch (e) { }
         location.reload();
       });
     }).catch(function () { flash('Could not join. Check your connection and try again.'); });
@@ -931,6 +939,96 @@
     $('#hv').hidden = t !== 'host'; $('#pv').hidden = t !== 'play'; sched();
   }
 
+  /* ---------- landing: your rooms ---------- */
+  /* Rooms this person hosted or joined (HOBRooms): on this device, plus every device once signed in
+     with Google. Each room is checked once: a room that is gone (deleted, or its code now belongs to
+     a new room) leaves the list. Hosted rooms open the host screen or can be deleted for good. */
+  var MR = { stat: {}, arm: null, msg: '', busy: false };
+  function renderMyRooms() {
+    var el = $('#my-rooms'); if (!el || !window.HOBRooms) return;
+    var R = window.HOBRooms, rows = R.list(), u = R.user();
+    if (!R.ready()) { el.innerHTML = '<p class="hint">Loading your rooms…</p>'; return; }
+    rows.forEach(function (e) { if (!MR.stat[e.code]) checkMyRoom(e); });
+    rows = rows.filter(function (e) { return MR.stat[e.code] !== 'gone'; });
+    var day = function (t) { try { return t ? new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''; } catch (x) { return ''; } };
+    var html = rows.length ? rows.map(function (e) {
+      var c = esc(e.code), what = [e.host ? 'Hosted' : '', e.pid ? 'Played as ' + esc(e.name || 'a guest') : '', day(e.at)].filter(Boolean).join(' · ');
+      var acts = MR.arm === e.code
+        ? '<p class="hint mr-warn">Delete room ' + c + ' and everything in it (guests, photos, scores, games)? This cannot be undone.</p>' +
+          '<button class="btn sm" data-mr="del-go">Delete forever</button><button class="btn sm ghost" data-mr="del-no">Cancel</button>'
+        : (e.host ? '<button class="btn sm" data-mr="host">Host</button>' : '') +
+          (e.pid ? '<button class="btn sm' + (e.host ? ' ghost' : '') + '" data-mr="open">' + (e.host ? 'Play' : 'Open') + '</button>' : '') +
+          (e.host ? '<button class="btn sm ghost" data-mr="del">Delete</button>' : '<button class="btn sm ghost" data-mr="drop">Remove</button>');
+      return '<div class="myroom" data-code="' + c + '"><div class="mr-main"><b class="mr-code">' + c + '</b><span class="hint">' + what + '</span></div><div class="row mr-acts">' + acts + '</div></div>';
+    }).join('') : '<p class="hint">Rooms you host or join show up here.</p>';
+    if (R.canSignIn()) html += u
+      ? '<p class="hint mr-who">Signed in as ' + esc(u.name || u.email || 'you') + (u.name && u.email ? ' (' + esc(u.email) + ')' : '') + '. This list shows on any device you sign in on. <button class="linkbtn" data-mr="signout">Sign out</button></p>'
+      : '<p class="hint mr-who">Sign in to see these rooms on any device. Optional: nobody needs an account to play.</p><button class="btn block ghost" data-mr="signin"' + (MR.busy ? ' disabled' : '') + '>Sign in with Google</button>';
+    html += '<p class="hint" id="mr-msg" role="status">' + esc(MR.msg) + '</p>';
+    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+  }
+  function checkMyRoom(e) {
+    MR.stat[e.code] = 'checking';
+    var want = typeof e.host === 'string' ? e.host : e.fp;
+    var done = function (st) {
+      MR.stat[e.code] = st;
+      if (st === 'gone') { window.HOBRooms.forget(e.code); MR.msg = 'Room ' + e.code + ' no longer exists, so it left your list.'; }
+      renderMyRooms();
+    };
+    fb.hostPin(e.code).then(function (real) {
+      if (real) {
+        if (want && cleanPin(want) !== cleanPin(real)) return done('gone');
+        if (e.host === true) window.HOBRooms.remember(e.code, { host: String(real) });
+        return done('ok');
+      }
+      return fb.roomExists(e.code).then(function (x) { done(x && !want ? 'ok' : 'gone'); });
+    }).catch(function () { MR.stat[e.code] = 'ok'; renderMyRooms(); });
+  }
+  function onMyRoomsClick(ev) {
+    var b = ev.target.closest('[data-mr]'); if (!b) return;
+    var a = b.dataset.mr, row = b.closest('[data-code]'), code = row && row.dataset.code, R = window.HOBRooms;
+    var e = code && R.list().find(function (x) { return x.code === code; });
+    var say = function (m) { MR.msg = m; renderMyRooms(); };
+    if (a === 'signin') {
+      MR.busy = true; say('');
+      R.signIn().then(function () { MR.busy = false; renderMyRooms(); }, function (er) {
+        MR.busy = false; var c = (er && er.code) || '';
+        say(/popup-closed|cancelled-popup/.test(c) ? '' :
+          /popup-blocked/.test(c) ? 'The sign-in window was blocked. Allow pop-ups for this site and try again.' :
+          /unauthorized-domain/.test(c) ? 'Sign-in is not set up for this web address yet (Firebase: Authentication, Settings, Authorized domains).' :
+          /operation-not-allowed/.test(c) ? 'Google sign-in is not turned on yet (Firebase: Authentication, Sign-in method).' :
+          'Could not sign in' + (c ? ' (' + c + ')' : '') + '. Try again.');
+      });
+      return;
+    }
+    if (a === 'signout') { R.signOut().then(function () { say('Signed out. Rooms from this device stay listed here.'); }); return; }
+    if (!e) return;
+    if (a === 'host') {
+      b.disabled = true;
+      fb.hostPin(code).then(function (real) {
+        if (typeof e.host === 'string' && real && cleanPin(real) !== cleanPin(e.host)) { MR.stat[code] = 'gone'; R.forget(code); say('Room ' + code + ' now belongs to someone else, so it left your list.'); return; }
+        try { localStorage.setItem('mp-host-' + code, '1'); } catch (x) { }
+        location.href = '?room=' + code;
+      }, function () { b.disabled = false; say('Could not reach the game. Try again.'); });
+    } else if (a === 'open') {
+      // this device may have played as someone else: open the room as the player this list remembers
+      try {
+        if (e.pid && e.pid !== localStorage.getItem('mp-id')) sessionStorage.setItem('hob-me-' + code, e.pid);
+        else sessionStorage.removeItem('hob-me-' + code);
+      } catch (x) { }
+      location.href = '?room=' + code;
+    } else if (a === 'del') { MR.arm = code; say(''); }
+    else if (a === 'del-no') { MR.arm = null; say(''); }
+    else if (a === 'drop') { R.forget(code); say('Room ' + code + ' is off your list. The room itself is untouched.'); }
+    else if (a === 'del-go') {
+      b.disabled = true;
+      fb.hostPin(code).then(function (real) {
+        if (typeof e.host === 'string' && real && cleanPin(real) !== cleanPin(e.host)) { MR.arm = null; R.forget(code); say('Room ' + code + ' now belongs to someone else, so it was not deleted and left your list.'); return; }
+        return fb.deleteRoom(code).then(function () { MR.arm = null; R.forget(code); say('Room ' + code + ' is deleted.'); });
+      }).catch(function (er) { MR.arm = null; say('Could not delete: ' + ((er && (er.message || er.code)) || er)); });
+    }
+  }
+
   /* ---------- landing ---------- */
   function showLanding() {
     $('#role').textContent = ''; $('#landing').hidden = false;
@@ -962,33 +1060,9 @@
         m.textContent = real ? 'That host code does not match room ' + c + '.' : 'No room ' + c + ' with a host code. Check the room code.';
       }, function () { $('#hj-btn').disabled = false; m.textContent = 'Could not reach the game. Try again.'; });
     };
-    // delete an old room: room code + host code, then a second press after seeing what is in it
-    var drCode = '', drStep = function (on) { $('#dr-go').hidden = !on; $('#dr-cancel').hidden = !on; $('#dr-check').hidden = on; $('#dr-code').disabled = on; $('#dr-pin').disabled = on; if (!on) drCode = ''; };
-    var drCheck = function () {
-      var c = $('#dr-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), pin = cleanPin($('#dr-pin').value), m = $('#dr-msg');
-      if (!c) { m.textContent = 'Enter the room code.'; return; }
-      $('#dr-check').disabled = true; m.textContent = 'Checking…';
-      fb.roomSummary(c).then(function (r) {
-        $('#dr-check').disabled = false;
-        if (!r) { m.textContent = 'No room ' + c + '. Check the room code.'; return; }
-        if (r.pin && cleanPin(r.pin) !== pin) { m.textContent = pin ? 'That host code does not match room ' + c + '.' : 'Enter the host code for room ' + c + '.'; return; }
-        var pl = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
-        m.textContent = 'Room ' + c + ': ' + pl(r.guests, 'guest') + (r.bots ? ', ' + pl(r.bots, 'bot') : '') + ', ' + pl(r.photos, 'photo') + ', ' + pl(r.games, 'game') + ' played' + (r.pin ? '' : ', no host code') + '. Delete all of it? This cannot be undone.';
-        drCode = c; $('#dr-go').textContent = 'Delete room ' + c + ' forever'; drStep(true);
-      }, function () { $('#dr-check').disabled = false; m.textContent = 'Could not reach the game. Try again.'; });
-    };
-    $('#dr-check').onclick = drCheck;
-    $('#dr-pin').onkeydown = function (e) { if (e.key === 'Enter') drCheck(); };
-    $('#dr-cancel').onclick = function () { drStep(false); $('#dr-msg').textContent = ''; };
-    $('#dr-go').onclick = function () {
-      var c = drCode; if (!c) return;
-      $('#dr-go').disabled = true; $('#dr-msg').textContent = 'Deleting…';
-      fb.deleteRoom(c).then(function () {
-        try { localStorage.removeItem('mp-host-' + c); } catch (e) { }
-        $('#dr-go').disabled = false; drStep(false); $('#dr-code').value = ''; $('#dr-pin').value = '';
-        $('#dr-msg').textContent = 'Room ' + c + ' is deleted.';
-      }, function (e) { $('#dr-go').disabled = false; $('#dr-msg').textContent = 'Could not delete: ' + ((e && (e.message || e.code)) || e); });
-    };
+    $('#my-rooms').addEventListener('click', onMyRoomsClick);
+    if (window.HOBRooms) HOBRooms.onChange(function () { renderMyRooms(); }); else $('#my-rooms-card').hidden = true;
+    renderMyRooms();
     $('#hj-btn').onclick = hostOld;
     $('#hj-pin').onkeydown = function (e) { if (e.key === 'Enter') hostOld(); };
     var join = function () { var c = $('#join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); if (c) location.href = '?room=' + c; };
@@ -1004,6 +1078,7 @@
       $('#role').textContent = 'setup needed'; return;
     }
     fb = window.storeInit(cfg);
+    if (window.HOBRooms) HOBRooms.init();
     if (!ROOM) { showLanding(); return; }
     db = fb.room(ROOM);
     fb.onOffset(function (o) { OFFSET = o; });
@@ -1025,6 +1100,8 @@
       myId = localStorage.getItem('mp-id');
       if (!myId) { myId = 'p' + Math.random().toString(36).slice(2, 10) + _dn().toString(36); localStorage.setItem('mp-id', myId); }
       myName = localStorage.getItem('mp-name') || '';
+      // opened from Your rooms on a device that played as someone else here: be that player in this room, this tab only
+      var asMe = sessionStorage.getItem('hob-me-' + ROOM); if (asMe) { myId = asMe; myName = ''; }
     } catch (e) { myId = 'p' + Math.random().toString(36).slice(2, 12); }
     if (!isTV) {
       try { isHost = localStorage.getItem('mp-host-' + ROOM) === '1'; } catch (e) { }
@@ -1084,6 +1161,7 @@
         var d = (s.exists && s.data()) || {};
         if (!d.pin) { if (HPIN) { roomGone('Room ' + ROOM + ' was deleted.'); return; } enq(function () { return db.doc('host/pin').set(newPin()); }); return; }
         if (d.pin !== HPIN) { HPIN = String(d.pin); renderInvite(); }
+        if (window.HOBRooms) HOBRooms.remember(ROOM, { host: HPIN, fp: HPIN });
         LEASE = d.lease || null;
         if (!gotHost) { gotHost = true; beat(); }
         var l = leads(); if (l !== leadWas) { leadWas = l; sched(); }
@@ -1093,7 +1171,7 @@
     } else {
       // guests and the TV: once the room has a host code, losing it means the host deleted the room
       var hadPin = false;
-      db.doc('host/pin').onSnapshot(function (s) { if (s.exists) hadPin = true; else if (hadPin) roomGone('Room ' + ROOM + ' was deleted by the host.'); });
+      db.doc('host/pin').onSnapshot(function (s) { if (s.exists) { hadPin = true; HPIN = String(s.data()); recordMe(); } else if (hadPin) roomGone('Room ' + ROOM + ' was deleted by the host.'); });
     }
     db.doc('night/state').onSnapshot(function (s) { gotState = true; clearTimeout(slow); NS = s.exists ? s.data() : { mode: 'lobby' }; syncRun(); tvIntroSync(); sched(); }, err);
     db.doc('night/reveal').onSnapshot(function (s) { RV = s.exists && s.data() ? s.data() : { on: false, shown: 0 }; sched(); }, err);
@@ -1128,7 +1206,7 @@
       // the host merged this phone's typed-in name into a guest-list entry: carry on as that entry
       db.doc('moved/' + myId).onSnapshot(function (s) {
         var d = s.exists && s.data(); if (!d || !d.to || d.to === myId) return;
-        try { localStorage.setItem('mp-id', d.to); localStorage.removeItem('mp-name'); } catch (e) { }
+        try { localStorage.setItem('mp-id', d.to); localStorage.removeItem('mp-name'); sessionStorage.removeItem('hob-me-' + ROOM); } catch (e) { }
         location.reload();
       }, err);
     }
@@ -1136,6 +1214,7 @@
       var all = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
       // guests still expected (on the guest list, not yet joined) stay out of games and scores
       PL = all.filter(function (p) { return !p.expected; }); ROSTER = all.filter(function (p) { return p.expected; });
+      recordMe();
       if (RUN) RUN.playerCbs.forEach(function (cb) { try { cb(PL); } catch (e) { console.error(e); } });
       sched();
     }, err);

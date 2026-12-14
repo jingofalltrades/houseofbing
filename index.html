@@ -56,12 +56,37 @@
       <button class="btn block" id="host-new">Create a room</button>
     </div>
     <div class="card">
+      <h2>Host an existing room</h2>
+      <p>Run a room you already made from this device too. The host code is on the first host screen, under Invite.</p>
+      <label for="hj-code">Room code</label>
+      <input id="hj-code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="KQTM">
+      <label for="hj-pin" style="margin-top:10px">Host code</label>
+      <input id="hj-pin" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits">
+      <p class="hint" id="hj-msg" role="status"></p>
+      <button class="btn block ghost" id="hj-btn">Host this room</button>
+    </div>
+    <div class="card">
       <h2>Join a night</h2>
       <p>Scanned a QR code? You're already in. Otherwise enter the room code.</p>
       <label for="join-code">Room code</label>
       <input id="join-code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="KQTM">
       <div style="margin-top:12px"><button class="btn block" id="join-btn">Join</button></div>
     </div>
+    <div class="card">
+      <h2>Setup</h2>
+      <p>The narrator's intro lines are the same in every room. Hear each line, see which ones have recordings, and set the speech voice for this device. Set the voice on the device that runs the TV.</p>
+      <a class="btn block ghost" href="narrator.html">Open the narrator</a>
+    </div>
+    <details class="card del-old">
+      <summary>Delete an old room</summary>
+      <p>Permanently delete a room and everything in it: guests, photos, lineup, scores and game data. Needs the room's host code.</p>
+      <label for="dr-code">Room code</label>
+      <input id="dr-code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="KQTM">
+      <label for="dr-pin" style="margin-top:10px">Host code</label>
+      <input id="dr-pin" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits">
+      <p class="hint" id="dr-msg" role="status"></p>
+      <div class="row"><button class="btn ghost" id="dr-check">Check room</button><button class="btn" id="dr-go" hidden>Delete forever</button><button class="btn ghost" id="dr-cancel" hidden>Cancel</button></div>
+    </details>
   </section>
   <div id="big" hidden><img id="bigqr" alt="QR code to join"><div class="code" id="bigcode"></div><p>Scan to join. Tap anywhere to close.</p></div>
 </div>
@@ -73,6 +98,7 @@
 <script src="core/store.js"></script>
 <script src="core/portrait.js"></script>
 <script src="core/board.js"></script>
+<script src="core/export.js"></script>
 <script src="narration/scripts.js"></script>
 <script src="core/narrator.js"></script>
 <script src="narration/scenes.js"></script>

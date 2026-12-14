@@ -14,7 +14,31 @@
   var _dn = Date.now.bind(Date);
   var now = function () { return _dn() + OFFSET; };
   var PL = [], ROSTER = [], PH = {}, PLAN = null, DEFAULT = null, NS = { mode: 'lobby' }, SC = { games: {}, runs: {}, adj: {} }, RV = { on: false, shown: 0 }, RUN = null;
-  var OPEN = new Set(), resetArm = 0;
+  var OPEN = new Set(), resetArm = 0, leaveArm = false, DEL = null, GONE = false;
+  /* Host access. Each room has a host code (rooms/CODE/host/pin) that opens the host screen on any device.
+     Several host screens can be open at once (say a phone and an iPad); one of them, the timer host,
+     holds host/lease and is the only one that ends timed phases. Another host screen takes over if it
+     goes quiet for LEASE_MS (a phone locks, a tab goes to the background) or when asked to. */
+  var HPIN = null, LEASE = null, gotHost = false, LEASE_MS = 12000, TAB = null, leadWas = null;
+  var deviceLabel = function () {
+    var u = navigator.userAgent || '';
+    if (/iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1)) return 'iPad';
+    if (/iPhone/.test(u)) return 'iPhone';
+    if (/Android/.test(u)) return /Mobile/.test(u) ? 'Android phone' : 'Android tablet';
+    if (/Macintosh/.test(u)) return 'Mac'; if (/Windows/.test(u)) return 'Windows PC';
+    return 'another device';
+  };
+  var newPin = function () { var n = ''; for (var i = 0; i < 6; i++) n += Math.floor(Math.random() * 10); return n; };
+  var cleanPin = function (v) { return String(v == null ? '' : v).replace(/\D/g, '').slice(0, 6); };
+  function leads() { return isHost && !!LEASE && LEASE.id === TAB; }
+  function beat(force) {
+    if (!isHost || !TAB || !gotHost || GONE) return; // wait to see the current lease before claiming it
+    var t = now(), mine = LEASE && LEASE.id === TAB, stale = !LEASE || !LEASE.at || t - LEASE.at > LEASE_MS;
+    if (!(force || mine || stale)) return;
+    var l = { id: TAB, dev: deviceLabel(), at: t };
+    if (!mine) LEASE = l; // claim at once; the snapshot settles a tie between two screens
+    db.doc('host/lease').set(l);
+  }
 
   /* ---------- small helpers ---------- */
   function flash(t) {
@@ -23,7 +47,7 @@
   }
   var enq = (function () {
     var c = Promise.resolve();
-    return function (f) { c = c.then(f).catch(function (e) { flash('Write failed: ' + ((e && (e.message || e.code)) || e)); }); return c; };
+    return function (f) { c = c.then(function () { if (!GONE) return f(); }).catch(function (e) { flash('Write failed: ' + ((e && (e.message || e.code)) || e)); }); return c; };
   })();
   var rid = function () { return _dn().toString(36) + Math.random().toString(36).slice(2, 6); };
   var shuffle = function (a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
@@ -258,11 +282,68 @@
   }
   function backToLobby() { enq(function () { return db.doc('night/state').set({ mode: 'lobby' }); }); }
   function resetNight() {
+    // back to the lobby first so no game is running, then delete every score and every game's data
     SC = { games: {}, runs: {}, adj: {} };
     enq(function () { return db.doc('night/state').set({ mode: 'lobby' }); });
     enq(function () { return db.doc('night/scores').delete(); });
     enq(function () { return db.doc('night/reveal').delete(); });
+    enq(function () { return db.doc('games').delete(); });
     sched();
+  }
+  // Before the party: clear scores and game data like resetNight, keep the lineup, settings, guest
+  // list, photos and host code, put every guest-list name back to "not joined" so guests can claim
+  // it on their own phone, and remove test bots and players who joined without being on the list.
+  function partyReset() {
+    resetNight();
+    var all = PL.slice();
+    enq(function () {
+      var p = db.doc('games').delete();
+      all.forEach(function (pl) {
+        p = p.then(function () {
+          if (pl.addedAt && !pl.bot) return db.doc('players/' + pl.id).update({ expected: true, joinedAt: null });
+          return db.doc('players/' + pl.id).delete().then(function () { return pl.bot ? null : db.doc('photos/' + pl.id).delete(); });
+        });
+      });
+      return p;
+    });
+    flash('Ready for the party. Scores are cleared and every guest is back on the list.');
+  }
+
+  /* ---------- permanent deletes (Players tab, "Delete data") ----------
+     Each asks the host to type the room code first. Nothing here can be undone. */
+  var DELS = {
+    history: { btn: 'Delete game history and scores', what: function () { var n = Object.keys(SC.runs || {}).length; return 'Every score, every game played' + (n ? ' (' + n + ')' : '') + ' and its saved answers. The night goes back to the lobby. Guests, photos and the lineup stay.'; } },
+    photos: { btn: 'Delete all guest photos', what: function () { var n = Object.keys(PH).length; return (n ? n + ' photo' + (n === 1 ? '' : 's') : 'All photos') + ', booth and default. Guests get drawn portraits until new photos are taken. Guests stay.'; } },
+    room: { btn: 'Delete this room', what: function () { return 'Everything in room ' + ROOM + ': ' + (PL.length + ROSTER.length) + ' guest' + (PL.length + ROSTER.length === 1 ? '' : 's') + ', ' + Object.keys(PH).length + ' photo' + (Object.keys(PH).length === 1 ? '' : 's') + ', the lineup, all scores and game data, and the host code. Every screen in the room goes back to the start page.'; } }
+  };
+  function renderDanger() {
+    var el = $('#danger'); if (!el) return;
+    var d = DEL && DELS[DEL];
+    el.innerHTML = '<h2>Delete data</h2><p class="hint">Deletes are permanent. Each one asks you to type the room code first.</p>' +
+      '<div class="row">' + Object.keys(DELS).map(function (k) { return '<button class="btn sm ghost" data-act="del-open" data-what="' + k + '"' + (DEL === k ? ' aria-pressed="true"' : '') + '>' + DELS[k].btn + '</button>'; }).join('') + '</div>' +
+      (d ? '<div class="del-confirm"><p><b>' + esc(d.btn) + '?</b> ' + esc(d.what()) + ' This cannot be undone.</p>' +
+        '<label for="del-type">Type ' + esc(ROOM) + ' to confirm</label><input id="del-type" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="' + esc(ROOM) + '">' +
+        '<div class="row" style="margin-top:10px"><button class="btn sm" data-act="del-go" id="del-go" disabled>Delete forever</button><button class="btn sm ghost" data-act="del-cancel">Cancel</button></div></div>' : '');
+    if (d) { var inp = $('#del-type'); inp.oninput = function () { $('#del-go').disabled = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '') !== ROOM; }; inp.onkeydown = function (e) { if (e.key === 'Enter' && !$('#del-go').disabled) runDelete(); }; inp.focus(); }
+  }
+  function runDelete() {
+    var k = DEL, typed = $('#del-type') && $('#del-type').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!k || typed !== ROOM) return;
+    DEL = null; renderDanger();
+    if (k === 'history') { resetNight(); flash('Game history and scores deleted.'); }
+    else if (k === 'photos') { PH = {}; enq(function () { return db.doc('photos').delete(); }).then(function () { flash('Guest photos deleted.'); }); sched(); }
+    else if (k === 'room') {
+      GONE = true; $('#role').textContent = 'deleting room ' + ROOM;
+      // remove twice: a write already in flight from another screen (a timer heartbeat) can land just after the first
+      fb.deleteRoom(ROOM).then(function () { return new Promise(function (r) { setTimeout(r, 1500); }); }).then(function () { return fb.deleteRoom(ROOM); })
+        .then(function () { roomGone('Room ' + ROOM + ' was deleted.'); }, function (e) { GONE = false; flash('Could not delete the room: ' + ((e && (e.message || e.code)) || e)); });
+    }
+  }
+  // the room was deleted (here or on another screen): stop writing and go to the start page
+  function roomGone(msg) {
+    GONE = true;
+    try { localStorage.removeItem('mp-host-' + ROOM); sessionStorage.setItem('hob-flash', msg); } catch (e) { }
+    location.replace(location.pathname);
   }
 
   function total(id) {
@@ -353,7 +434,56 @@
   }
 
   /* ---------- players ---------- */
-  function joinPlayer(name) { return db.doc('players/' + myId).set({ name: name, joinedAt: now() }); }
+  function newDeviceId() {
+    myId = 'p' + Math.random().toString(36).slice(2, 10) + _dn().toString(36);
+    try { localStorage.setItem('mp-id', myId); } catch (e) { }
+  }
+  function joinPlayer(name) {
+    // this device may still hold the id of a guest-list entry it gave back (Leave, the host, a reset):
+    // typing a new name must not overwrite that entry, so take a fresh id first
+    if (ROSTER.some(function (p) { return p.id === myId; })) newDeviceId();
+    return db.doc('players/' + myId).set({ name: name, joinedAt: now() });
+  }
+  // On the guest list = added in the booth (addedAt). Anyone else typed their own name in on a phone.
+  function onList(p) { return !!(p && p.addedAt); }
+  /* Leaving (a guest's own "Not you?" on the phone, or the host releasing a claim): a guest-list
+     name goes back on the list with its tickets kept, so the right person can tap it again. A name
+     typed in on a phone is removed with its photo. The phone then starts over with a fresh id. */
+  function releaseClaim(id) { return db.doc('players/' + id).update({ expected: true, joinedAt: null }); }
+  function dropPlayer(id) {
+    return db.doc('players/' + id).delete().then(function () { return PH[id] ? db.doc('photos/' + id).delete() : null; });
+  }
+  function leaveRoom() {
+    var me = PL.find(function (p) { return p.id === myId; }); if (!me) return;
+    (onList(me) ? releaseClaim(me.id) : dropPlayer(me.id)).then(function () {
+      newDeviceId(); try { localStorage.removeItem('mp-name'); } catch (e) { }
+      location.reload();
+    }, function () { flash('Could not leave. Check your connection and try again.'); });
+  }
+  /* Host fix for a guest who typed their name in instead of tapping it on the list: the typed-in
+     player becomes the guest-list entry. Tickets add up, a booth photo moves over if the entry has
+     none, and moved/{old id} tells the guest's phone to carry on as the list entry. */
+  function mergeInto(fromId, toId) {
+    var from = PL.find(function (p) { return p.id === fromId; }), to = ROSTER.find(function (p) { return p.id === toId; });
+    if (!from || !to) { flash('That guest is no longer on the list.'); return; }
+    var G = {}, adj = Object.assign({}, SC.adj || {}), g = SC.games || {};
+    for (var r in g) {
+      var m = Object.assign({}, g[r] || {});
+      if (m[fromId]) { m[toId] = (m[toId] || 0) + m[fromId]; }
+      delete m[fromId]; G[r] = m;
+    }
+    if (adj[fromId]) adj[toId] = (adj[toId] || 0) + adj[fromId];
+    delete adj[fromId];
+    SC = Object.assign({}, SC, { games: G, adj: adj }); writeScores();
+    var pf = PH[fromId], pt = PH[toId];
+    enq(function () { return db.doc('moved/' + fromId).set({ to: toId, at: now() }); });
+    if (pf && (!pt || (pf.kind === 'booth' && pt.kind !== 'booth'))) enq(function () { return db.doc('photos/' + toId).set(pf); });
+    if (pf) enq(function () { return db.doc('photos/' + fromId).delete(); });
+    enq(function () { return db.doc('players/' + toId).update({ expected: null, joinedAt: from.joinedAt || now() }); });
+    enq(function () { return db.doc('players/' + fromId).delete(); });
+    flash(from.name + ' is now ' + to.name + ' from the guest list.');
+    sched();
+  }
   // Guests on the host's guest list (booth.html) are players marked expected until they claim
   // their name on a phone. Claiming makes this device use that player's id, then reloads.
   function claimGuest(id) {
@@ -366,7 +496,7 @@
       });
     }).catch(function () { flash('Could not join. Check your connection and try again.'); });
   }
-  function removePlayer(id) { enq(function () { return db.doc('players/' + id).delete(); }); }
+  function removePlayer(id) { enq(function () { return dropPlayer(id); }); }
   function addBots(n) {
     var names = shuffle(['Mina', 'Joon', 'Haru', 'Priya', 'Dev', 'Noor', 'Tess', 'Kofi', 'Lena', 'Omar', 'Yuki', 'Ravi', 'Ines', 'Theo', 'Zara', 'Milo', 'Anya', 'Bruno', 'Cleo', 'Dax']), base = _dn();
     enq(function () {
@@ -399,7 +529,7 @@
     var run = NS.run, key = it.key, title = it.title || reg.name;
     RUN = { run: run, key: key, store: store, inst: null, settingsCbs: [], playerCbs: [], totalsCbs: [], timers: [], sjson: JSON.stringify(it.settings || {}) };
     var ctx = {
-      code: ROOM, myId: myId, isHost: isHost, isTV: isTV, db: store, hostEl: hEl, playerEl: pEl, tvEl: tEl, currency: CURRENCY, run: run,
+      code: ROOM, myId: myId, isHost: isHost, isTV: isTV, leads: leads, db: store, hostEl: hEl, playerEl: pEl, tvEl: tEl, currency: CURRENCY, run: run,
       now: now, esc: esc, flash: flash, enqueue: enq,
       setSettings: function (patch) { if (isHost) editPlan(function (p) { var x = p.items.find(function (i) { return i.key === key; }); if (x) { x.settings = Object.assign(x.settings || {}, patch); } }); },
       settings: function () { var cur = itemByKey(key); return settingsOf(cur || it); },
@@ -459,9 +589,16 @@
   }
   function renderPlayer() {
     var me = PL.find(function (p) { return p.id === myId; });
-    if (!me) { $('#pv-head').innerHTML = ''; renderJoin(); showScreen('join'); return; }
+    if (!me) { $('#pv-head').innerHTML = ''; $('#pv-head').dataset.html = ''; renderJoin(); showScreen('join'); return; }
     $('#pv-join').dataset.built = '';
-    $('#pv-head').innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:12px"><b class="me-who">' + face(me) + esc(me.name) + '</b><span class="chip">' + total(myId) + ' ' + CURRENCY + '</span></div>';
+    var leaving = leaveArm, pts = total(myId);
+    var hh = '<div class="row pv-top"><b class="me-who">' + face(me) + esc(me.name) + '</b><span class="row" style="gap:6px"><span class="chip">' + pts + ' ' + CURRENCY + '</span>' +
+      (leaving ? '' : '<button class="btn ghost sm" data-pact="leave" aria-label="Not you? Leave or pick a different name">Not you?</button>') + '</span></div>' +
+      (leaving ? '<div class="card leave-card"><h2>Not ' + esc(me.name) + '?</h2><p>' +
+        (onList(me) ? 'Leave and ' + esc(me.name) + ' goes back on the name list' + (pts ? ' with its ' + pts + ' ' + CURRENCY : '') + '. Then tap your own name.'
+          : 'Leave and ' + esc(me.name) + ' is taken off the scoreboard' + (pts ? ', with its ' + pts + ' ' + CURRENCY : '') + '. Then tap your name on the list, or type it in again.') +
+        '</p><div class="row"><button class="btn" data-pact="leave-go">Leave</button><button class="btn ghost" data-pact="leave-no">Stay</button></div></div>' : '');
+    if ($('#pv-head').dataset.html !== hh) { $('#pv-head').innerHTML = hh; $('#pv-head').dataset.html = hh; }
     var which = 'lobby', it = curItem();
     if (NS.mode === 'end') which = 'end';
     else if (it && it.type === 'story') which = 'story';
@@ -479,7 +616,8 @@
     } else if (which === 'story') {
       $('#pv-story').innerHTML = '<div class="card story"><div class="h3" style="margin-top:0">Interlude</div><h2>' + esc(it.title) + '</h2><p class="pre">' + esc(it.text || '') + '</p></div>';
     } else if (which === 'end') {
-      $('#pv-end').innerHTML = '<div class="card"><h2>Final standings</h2><p>' + CURRENCY + ' earned across the night.</p>' + standingsHTML(null, 0, myId) + '</div>';
+      $('#pv-end').innerHTML = '<div class="card"><h2>Final standings</h2><p>' + CURRENCY + ' earned across the night.</p>' + standingsHTML(null, 0, myId) +
+        (myId && PL.some(function (p) { return p.id === myId; }) && window.HOBExport ? '<div class="row" style="margin-top:12px"><button class="btn" data-ex="card" data-id="' + esc(myId) + '">Save my player card</button></div>' : '') + '</div>';
     }
     showScreen(which);
   }
@@ -497,7 +635,7 @@
       btns = '<div style="flex-basis:100%"><div class="h3" style="margin-top:0">Final reveal on the TV</div><p class="hint" style="margin:0 0 8px">' +
         (RV.on ? 'Revealed ' + sh + ' of ' + nP + '. ' + (sh >= nP ? 'Everyone is shown.' : 'Next up: place ' + (nP - sh) + ' from the top.') : 'The TV shows the final standings. Hide them all, then reveal one place at a time from last to first.') + '</p></div>' +
         '<button class="btn" data-act="rv-start">Hide all</button><button class="btn" data-act="rv-next"' + (!RV.on || sh >= nP ? ' disabled' : '') + '>Reveal next</button><button class="btn ghost" data-act="rv-end">Show all</button>' +
-        '<button class="btn ghost" data-act="back-lobby">Back to lobby, keep players</button>';
+        '<button class="btn ghost" data-act="back-lobby">Back to lobby, keep players</button>' + keepsakesHTML();
     } else {
       var nk = nextKey(NS.key), nt = nk ? itemByKey(nk).title : null;
       var nextLabel = nk ? 'Next: ' + esc(nt) : 'End the night';
@@ -521,10 +659,26 @@
       var cur = NS.mode === 'play' && NS.key === i.key;
       return '<li><div><div class="who">' + esc(i.title) + '<span class="tag">' + (i.type === 'story' ? 'STORY' : 'GAME') + '</span>' + (i.enabled === false ? '<span class="tag">OFF</span>' : '') + (cur ? '<span class="tag">NOW</span>' : '') + '</div></div><div class="adj">' + (cur ? '' : jumpBtn(i)) + '</div></li>';
     }).join('');
-    $('#h-night').innerHTML = '<div class="timerhead"><span class="lab">' + status + '</span></div><div class="stat" style="margin:8px 0 14px"><div><b>' + PL.length + '</b> <span>at the table</span></div><div><b>' + enabled + '</b> <span>items on tonight</span></div></div><div class="row">' + btns + '</div>' +
+    var lead = leads(), lh = '<div class="leadline' + (lead ? '' : ' other') + '">' + (lead ? '<span>Timers run on this screen.</span>' :
+      '<span>Timers run on the other host screen' + (LEASE && LEASE.dev ? ' (' + esc(LEASE.dev) + ')' : '') + '.</span><button class="btn ghost sm" data-act="take-lead">Run timers here</button>') + '</div>';
+    $('#h-night').innerHTML = '<div class="timerhead"><span class="lab">' + status + '</span></div>' + lh + '<div class="stat" style="margin:8px 0 14px"><div><b>' + PL.length + '</b> <span>at the table</span></div><div><b>' + enabled + '</b> <span>items on tonight</span></div></div><div class="row">' + btns + '</div>' +
       recoveryHTML(it) +
       (its.length ? '<div class="h3">Lineup. Tap Run now to change course.</div><ul class="plist">' + list + '</ul>' : '');
     $('#game-host').hidden = !(RUN && isHost && NS.phase === 'running');
+  }
+
+  /* Keepsakes (core/export.js): the final standings poster and player cards as JPEG, PDF or print. */
+  function keepsakesHTML() {
+    if (!window.HOBExport) return '';
+    return '<div style="flex-basis:100%"><div class="h3">Keepsakes</div><p class="hint" style="margin:0 0 8px">Save the final standings and a player card for each guest as images or a PDF, or print them. On an iPhone or iPad, Save image goes to Photos. Single cards are on the Players tab.</p></div>' +
+      '<button class="btn" data-ex="standings">Final standings</button><button class="btn" data-ex="cards">All player cards</button>';
+  }
+  function exportData() {
+    return { rows: BOARD.standings(PL, SC, {}), photo: function (id) { var ph = PH[id]; return ph && ph.url; }, room: ROOM, currency: CURRENCY };
+  }
+  function onExportClick(e) {
+    var b = e.target.closest('[data-ex]'); if (!b || !window.HOBExport || b.closest('#export')) return;
+    HOBExport.open(b.dataset.ex, exportData(), b.dataset.id);
   }
 
   function fieldHTML(it, f, v) {
@@ -560,31 +714,61 @@
 
   function renderPlayers() {
     var ul = $('#pl-list'); if (!ul) return;
-    ul.innerHTML = standingsList(null).map(function (p) {
-      return '<li><div class="who-row">' + face(p) + '<div><div class="who">' + esc(p.name) + (p.bot ? '<span class="tag">BOT</span>' : '') + '</div><div class="meta">' + p.pts + ' ' + CURRENCY + '</div></div></div><div class="adj">' +
+    var on = function (act, id) { return ARM && ARM.id === act + '|' + id && _dn() < ARM.until; };
+    var guests = ROSTER.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    var html = standingsList(null).map(function (p) {
+      var fix = '';
+      if (!p.bot && onList(p)) {
+        fix = '<button class="btn sm' + (on('release', p.id) ? '' : ' ghost') + '" data-act="release" data-key="' + esc(p.id) + '" data-confirm="1">' + (on('release', p.id) ? 'Tap again: put back on the list' : 'Put back on the list') + '</button>';
+      } else if (!p.bot && guests.length) {
+        fix = '<select data-merge="' + esc(p.id) + '" aria-label="Guest-list name for ' + esc(p.name) + '"><option value="">Same person as…</option>' +
+          guests.map(function (g) { return '<option value="' + esc(g.id) + '">' + esc(g.name) + '</option>'; }).join('') + '</select>' +
+          '<button class="btn sm' + (on('merge', p.id) ? '' : ' ghost') + '" data-act="merge" data-key="' + esc(p.id) + '" data-confirm="1">' + (on('merge', p.id) ? 'Tap again: merge' : 'Merge') + '</button>';
+      }
+      return '<li><div class="who-row">' + face(p) + '<div><div class="who">' + esc(p.name) + (p.bot ? '<span class="tag">BOT</span>' : onList(p) ? '' : '<span class="tag">TYPED IN</span>') + '</div><div class="meta">' + p.pts + ' ' + CURRENCY + '</div></div></div><div class="adj">' +
         [-5, -1, 1, 5].map(function (d) { return '<button class="btn ghost sm" data-act="adj" data-id="' + esc(p.id) + '" data-d="' + d + '" aria-label="' + (d < 0 ? 'Minus ' + (-d) : 'Plus ' + d) + '">' + (d < 0 ? '−' + (-d) : '+' + d) + '</button>'; }).join('') +
-        '<button class="btn ghost sm" data-act="rm" data-id="' + esc(p.id) + '" aria-label="Remove player">✕</button></div></li>';
+        (window.HOBExport ? '<button class="btn ghost sm" data-ex="card" data-id="' + esc(p.id) + '" aria-label="Player card for ' + esc(p.name) + '">Card</button>' : '') +
+        '<button class="btn sm' + (on('rm', p.id) ? '' : ' ghost') + '" data-act="rm" data-key="' + esc(p.id) + '" data-confirm="1" aria-label="Remove player">' + (on('rm', p.id) ? 'Tap again: remove' : '✕') + '</button></div>' +
+        (fix ? '<div class="row pl-fix">' + fix + '</div>' : '') + '</li>';
     }).join('') || '<li><span class="hint">Nobody has joined yet. Add test bots to rehearse.</span></li>';
+    if (guests.length) html += '<li class="pl-waiting"><div><div class="h3" style="margin-top:0">Still on the guest list</div><div class="meta">' + guests.map(function (g) { return esc(g.name); }).join(', ') + '</div></div></li>';
+    if (ul.dataset.html === html) return;
+    // keep a half-picked merge name across redraws
+    var keep = {}; ul.querySelectorAll('select[data-merge]').forEach(function (x) { keep[x.dataset.merge] = x.value; });
+    ul.innerHTML = html; ul.dataset.html = html;
+    ul.querySelectorAll('select[data-merge]').forEach(function (x) { if (keep[x.dataset.merge]) x.value = keep[x.dataset.merge]; });
   }
   function buildPlayersTab() {
-    $('#sub-players').innerHTML = '<div class="card"><h2>Players</h2><div class="row" style="margin-bottom:8px"><input id="botn" type="number" min="1" max="20" value="12" style="width:84px" aria-label="Number of test bots"><button class="btn ghost sm" data-act="addbots">Add test bots</button><button class="btn ghost sm" data-act="clearbots">Remove bots</button></div><p class="hint">Bots take part in games so you can rehearse scoring with a full table.</p><ul class="plist" id="pl-list"></ul><div class="row" style="margin-top:14px"><button class="btn ghost sm" data-act="reset-night" id="resetbtn">Reset the night and all scores</button></div></div>';
+    $('#sub-players').innerHTML = '<div class="card"><h2>Players</h2><div class="row" style="margin-bottom:8px"><input id="botn" type="number" min="1" max="20" value="12" style="width:84px" aria-label="Number of test bots"><button class="btn ghost sm" data-act="addbots">Add test bots</button><button class="btn ghost sm" data-act="clearbots">Remove bots</button></div><p class="hint">Bots take part in games so you can rehearse scoring with a full table.</p><p class="hint">Someone on the wrong name? <b>Put back on the list</b> frees a guest-list name so the right person can tap it. A guest who typed their name in instead of tapping it shows as TYPED IN: pick their name under <b>Same person as</b> and merge, and their phone and tickets move over. Guests can also tap <b>Not you?</b> on their own phone.</p>' +
+      (window.HOBExport ? '<div class="row" style="margin-bottom:8px"><button class="btn ghost sm" data-ex="standings">Standings image or PDF</button><button class="btn ghost sm" data-ex="cards">All player cards</button></div>' : '') + '<ul class="plist" id="pl-list"></ul><div class="row" style="margin-top:14px"><button class="btn ghost sm" data-act="reset-night" id="resetbtn">Reset the night and all scores</button></div></div>' +
+      '<div class="card"><h2>Get ready for the party</h2><p>Use this after a practice run. It keeps the lineup, game settings, questions, guest list, photos and host code. It clears all scores and game progress, puts every guest-list name back to not joined so guests can tap it on their own phone, and removes test bots and anyone who joined without being on the guest list.</p><div class="row"><button class="btn sm" data-act="party-reset" id="partybtn">Get ready for the party</button></div></div><div class="card danger" id="danger"></div>';
+    renderDanger();
   }
 
   /* ---------- invites ---------- */
   function joinUrl() { return location.origin + location.pathname + '?room=' + ROOM; }
   function tvUrl() { return joinUrl() + '&tv=1'; }
-  function qrDataUrl(size) { var qr = qrcode(0, 'M'); qr.addData(joinUrl()); qr.make(); return qr.createDataURL(size, 2); }
+  function hostUrl() { return joinUrl() + '&host=' + (HPIN || ''); }
+  function qrDataUrl(size, url) { var qr = qrcode(0, 'M'); qr.addData(url || joinUrl()); qr.make(); return qr.createDataURL(size, 2); }
+  var pinShown = false;
+  function hostCard() {
+    if (!HPIN) return '<div class="card"><h2>Host from another device</h2><p class="hint">Setting up the host code…</p></div>';
+    var img = ''; if (pinShown) try { img = qrDataUrl(5, hostUrl()); } catch (e) { }
+    return '<div class="card" id="host-access"><h2>Host from another device</h2><p>Run the night from your phone while the iPad shows the TV, or from both. On the other device, open the start page, tap <b>Host an existing room</b> and enter room <b>' + esc(ROOM) + '</b> with this host code. Or scan the QR code with that device.</p>' +
+      (pinShown ? '<div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to host this room">' : '') + '</div><div><div class="h3" style="margin-top:0">Host code</div><div class="code" id="host-pin">' + esc(HPIN) + '</div><div class="row"><button class="btn sm" data-act="copy-host">Copy host link</button><button class="btn sm ghost" data-act="show-pin">Hide</button></div></div></div>' :
+        '<div class="row"><button class="btn sm" data-act="show-pin">Show host code</button></div>') +
+      '<p class="hint">Keep the code off the TV: anyone with it can run the night. Every host screen can use every button. One of them keeps the game timers. The Run tab says which one, and another screen takes over on its own if that one locks or closes.</p></div>';
+  }
   function renderInvite() {
     var img = ''; try { img = qrDataUrl(6); } catch (e) { }
-    $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show QR on screen</button><a class="btn sm ghost" href="' + esc(tvUrl()) + '" target="_blank" rel="noopener">Open TV screen</a></div></div></div><p class="hint">Open the TV screen link on the computer connected to the TV once. It follows the whole night on its own: the lobby, each game, standings after every round, the overall leaderboard after every game, and the final reveal (run it from the Run tab when the night ends). Host from a second device by opening the join link with &amp;host=1 added.</p></div>' +
+    $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show QR on screen</button><a class="btn sm ghost" href="' + esc(tvUrl()) + '" target="_blank" rel="noopener">Open TV screen</a></div></div></div><p class="hint">Open the TV screen link on the computer connected to the TV once. It follows the whole night on its own: the lobby, each game, standings after every round, the overall leaderboard after every game, and the final reveal (run it from the Run tab when the night ends).</p></div>' + hostCard() +
       '<div class="card"><h2>Guest list and photo booth</h2><p>Load the guest list with a default photo each, then take everyone\'s photo as they arrive. Guests on the list tap their name to join.</p><div class="row"><a class="btn sm" href="booth.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the photo booth</a></div></div>' +
-      '<div class="card"><h2>Narrator</h2><p>Every game opens with a narrated intro on the TV. Read and hear each line with tonight\'s settings, pick the voice, and check which lines have recordings.</p><div class="row"><a class="btn sm" href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the narrator</a></div></div>' +
       '<div class="card"><h2>Live leaderboard (optional)</h2><p>The TV screen already shows the standings. This page shows only the live leaderboard, for a second screen.</p><div class="row"><a class="btn sm ghost" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open leaderboard only</a></div></div>';
   }
-  function copyLink() {
-    var url = joinUrl();
-    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { flash('Link copied.'); }, function () { flash('Copy this link: ' + url); });
+  function copyText(url, ok) {
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { flash(ok); }, function () { flash('Copy this link: ' + url); });
   }
+  function copyLink() { copyText(joinUrl(), 'Link copied.'); }
   function showBig() { try { $('#bigqr').src = qrDataUrl(12); } catch (e) { } $('#bigcode').textContent = ROOM; $('#big').hidden = false; }
 
   /* ---------- host actions (delegated) ---------- */
@@ -613,11 +797,23 @@
     else if (a === 'add-story') editPlan(function (p) { p.items.push({ key: 'k' + rid(), type: 'story', enabled: true, title: 'Interlude', text: 'Write what the room reads here.' }); });
     else if (a === 'preset') editPlan(function (p) { var it = p.items.find(function (x) { return x.key === b.dataset.item; }); if (it) { it.settings = it.settings || {}; it.settings[b.dataset.field] = +b.dataset.v; } });
     else if (a === 'adj') adjust(b.dataset.id, +b.dataset.d);
-    else if (a === 'rm') removePlayer(b.dataset.id);
+    else if (a === 'rm') removePlayer(key);
+    else if (a === 'release') enq(function () { return releaseClaim(key); });
+    else if (a === 'merge') { var sel = document.querySelector('select[data-merge="' + key + '"]'); if (sel && sel.value) mergeInto(key, sel.value); else flash('Pick their name from the guest list first.'); }
     else if (a === 'addbots') addBots(Math.min(20, Math.max(1, parseInt($('#botn').value, 10) || 12)));
     else if (a === 'clearbots') clearBots();
     else if (a === 'copy') copyLink();
+    else if (a === 'take-lead') { beat(true); flash('This screen runs the timers now.'); sched(); }
+    else if (a === 'copy-host') copyText(hostUrl(), 'Host link copied.');
+    else if (a === 'show-pin') { pinShown = !pinShown; renderInvite(); }
     else if (a === 'present') showBig();
+    else if (a === 'del-open') { DEL = DEL === b.dataset.what ? null : b.dataset.what; renderDanger(); }
+    else if (a === 'del-cancel') { DEL = null; renderDanger(); }
+    else if (a === 'del-go') runDelete();
+    else if (a === 'party-reset') {
+      if (_dn() < resetArm) { resetArm = 0; b.textContent = 'Get ready for the party'; partyReset(); }
+      else { resetArm = _dn() + 3500; b.textContent = 'Tap again to confirm'; setTimeout(function () { if (resetArm && _dn() >= resetArm - 100) { resetArm = 0; b.textContent = 'Get ready for the party'; } }, 3600); }
+    }
     else if (a === 'reset-night') {
       if (_dn() < resetArm) { resetArm = 0; b.textContent = 'Reset the night and all scores'; resetNight(); }
       else { resetArm = _dn() + 3500; b.textContent = 'Tap again to confirm'; setTimeout(function () { if (resetArm && _dn() >= resetArm - 100) { resetArm = 0; b.textContent = 'Reset the night and all scores'; } }, 3600); }
@@ -738,6 +934,7 @@
   /* ---------- landing ---------- */
   function showLanding() {
     $('#role').textContent = ''; $('#landing').hidden = false;
+    try { var fl = sessionStorage.getItem('hob-flash'); if (fl) { sessionStorage.removeItem('hob-flash'); setTimeout(function () { flash(fl); }, 50); } } catch (e) { }
     var CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     $('#host-new').onclick = function () {
       $('#host-new').disabled = true;
@@ -752,6 +949,48 @@
         });
       })();
     };
+    var hostOld = function () {
+      var c = $('#hj-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), pin = cleanPin($('#hj-pin').value), m = $('#hj-msg');
+      if (!c || !pin) { m.textContent = 'Enter the room code and the host code.'; return; }
+      $('#hj-btn').disabled = true; m.textContent = 'Checking…';
+      fb.hostPin(c).then(function (real) {
+        if (real && cleanPin(real) === pin) {
+          try { localStorage.setItem('mp-host-' + c, '1'); } catch (e) { }
+          location.href = '?room=' + c; return;
+        }
+        $('#hj-btn').disabled = false;
+        m.textContent = real ? 'That host code does not match room ' + c + '.' : 'No room ' + c + ' with a host code. Check the room code.';
+      }, function () { $('#hj-btn').disabled = false; m.textContent = 'Could not reach the game. Try again.'; });
+    };
+    // delete an old room: room code + host code, then a second press after seeing what is in it
+    var drCode = '', drStep = function (on) { $('#dr-go').hidden = !on; $('#dr-cancel').hidden = !on; $('#dr-check').hidden = on; $('#dr-code').disabled = on; $('#dr-pin').disabled = on; if (!on) drCode = ''; };
+    var drCheck = function () {
+      var c = $('#dr-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), pin = cleanPin($('#dr-pin').value), m = $('#dr-msg');
+      if (!c) { m.textContent = 'Enter the room code.'; return; }
+      $('#dr-check').disabled = true; m.textContent = 'Checking…';
+      fb.roomSummary(c).then(function (r) {
+        $('#dr-check').disabled = false;
+        if (!r) { m.textContent = 'No room ' + c + '. Check the room code.'; return; }
+        if (r.pin && cleanPin(r.pin) !== pin) { m.textContent = pin ? 'That host code does not match room ' + c + '.' : 'Enter the host code for room ' + c + '.'; return; }
+        var pl = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
+        m.textContent = 'Room ' + c + ': ' + pl(r.guests, 'guest') + (r.bots ? ', ' + pl(r.bots, 'bot') : '') + ', ' + pl(r.photos, 'photo') + ', ' + pl(r.games, 'game') + ' played' + (r.pin ? '' : ', no host code') + '. Delete all of it? This cannot be undone.';
+        drCode = c; $('#dr-go').textContent = 'Delete room ' + c + ' forever'; drStep(true);
+      }, function () { $('#dr-check').disabled = false; m.textContent = 'Could not reach the game. Try again.'; });
+    };
+    $('#dr-check').onclick = drCheck;
+    $('#dr-pin').onkeydown = function (e) { if (e.key === 'Enter') drCheck(); };
+    $('#dr-cancel').onclick = function () { drStep(false); $('#dr-msg').textContent = ''; };
+    $('#dr-go').onclick = function () {
+      var c = drCode; if (!c) return;
+      $('#dr-go').disabled = true; $('#dr-msg').textContent = 'Deleting…';
+      fb.deleteRoom(c).then(function () {
+        try { localStorage.removeItem('mp-host-' + c); } catch (e) { }
+        $('#dr-go').disabled = false; drStep(false); $('#dr-code').value = ''; $('#dr-pin').value = '';
+        $('#dr-msg').textContent = 'Room ' + c + ' is deleted.';
+      }, function (e) { $('#dr-go').disabled = false; $('#dr-msg').textContent = 'Could not delete: ' + ((e && (e.message || e.code)) || e); });
+    };
+    $('#hj-btn').onclick = hostOld;
+    $('#hj-pin').onkeydown = function (e) { if (e.key === 'Enter') hostOld(); };
     var join = function () { var c = $('#join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); if (c) location.href = '?room=' + c; };
     $('#join-btn').onclick = join;
     $('#join-code').onkeydown = function (e) { if (e.key === 'Enter') join(); };
@@ -787,15 +1026,33 @@
       if (!myId) { myId = 'p' + Math.random().toString(36).slice(2, 10) + _dn().toString(36); localStorage.setItem('mp-id', myId); }
       myName = localStorage.getItem('mp-name') || '';
     } catch (e) { myId = 'p' + Math.random().toString(36).slice(2, 12); }
-    if (!isTV) try {
-      isHost = localStorage.getItem('mp-host-' + ROOM) === '1' || params.get('host') === '1';
-      if (isHost) localStorage.setItem('mp-host-' + ROOM, '1');
-    } catch (e) { isHost = params.get('host') === '1'; }
+    if (!isTV) {
+      try { isHost = localStorage.getItem('mp-host-' + ROOM) === '1'; } catch (e) { }
+      var want = params.get('host');
+      if (want && !isHost) {
+        // a host link (?host=CODE) or a fresh room (?host=1 before any host code exists): check, then reload clean
+        $('#role').textContent = 'checking host code';
+        var bare = location.pathname + '?room=' + ROOM;
+        fb.hostPin(ROOM).then(function (real) {
+          var ok = real ? cleanPin(real) === cleanPin(want) : want === '1';
+          if (ok) try { localStorage.setItem('mp-host-' + ROOM, '1'); } catch (e) { }
+          else try { sessionStorage.setItem('hob-flash', 'That host code does not match this room. You joined as a guest.'); } catch (e) { }
+          location.replace(bare);
+        }, function () { location.replace(bare); });
+        return;
+      }
+      if (want) history.replaceState(null, '', location.pathname + '?room=' + ROOM);
+      try { var fl = sessionStorage.getItem('hob-flash'); if (fl) { sessionStorage.removeItem('hob-flash'); setTimeout(function () { flash(fl); }, 50); } } catch (e) { }
+    }
+    if (isHost) {
+      try { TAB = sessionStorage.getItem('hob-tab'); if (!TAB) { TAB = 't' + rid(); sessionStorage.setItem('hob-tab', TAB); } } catch (e) { TAB = 't' + rid(); }
+    }
     $('#role').textContent = (isHost ? 'host · ' : 'room ') + ROOM;
 
     document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
     $('#subtabs').addEventListener('click', function (e) { var b = e.target.closest('[data-sub]'); if (b) { sub = b.dataset.sub; sched(); } });
     $('#big').addEventListener('click', function () { $('#big').hidden = true; });
+    document.addEventListener('click', onExportClick);
     if (isTV) {
       // a keyboard or presentation clicker on the TV steps through the intro on this screen
       document.addEventListener('keydown', function (e) {
@@ -822,6 +1079,22 @@
 
     var err = function (e) { flash('Lost connection to the game (' + ((e && e.code) || 'error') + ').'); };
     var slow = setTimeout(function () { if (!gotState) flash('Still trying to reach the game…'); }, 10000);
+    if (isHost) {
+      db.doc('host').onSnapshot(function (s) {
+        var d = (s.exists && s.data()) || {};
+        if (!d.pin) { if (HPIN) { roomGone('Room ' + ROOM + ' was deleted.'); return; } enq(function () { return db.doc('host/pin').set(newPin()); }); return; }
+        if (d.pin !== HPIN) { HPIN = String(d.pin); renderInvite(); }
+        LEASE = d.lease || null;
+        if (!gotHost) { gotHost = true; beat(); }
+        var l = leads(); if (l !== leadWas) { leadWas = l; sched(); }
+      }, err);
+      beat(); setInterval(function () { beat(); }, 4000);
+      document.addEventListener('visibilitychange', function () { if (!document.hidden) beat(); });
+    } else {
+      // guests and the TV: once the room has a host code, losing it means the host deleted the room
+      var hadPin = false;
+      db.doc('host/pin').onSnapshot(function (s) { if (s.exists) hadPin = true; else if (hadPin) roomGone('Room ' + ROOM + ' was deleted by the host.'); });
+    }
     db.doc('night/state').onSnapshot(function (s) { gotState = true; clearTimeout(slow); NS = s.exists ? s.data() : { mode: 'lobby' }; syncRun(); tvIntroSync(); sched(); }, err);
     db.doc('night/reveal').onSnapshot(function (s) { RV = s.exists && s.data() ? s.data() : { on: false, shown: 0 }; sched(); }, err);
     db.doc('night/plan').onSnapshot(function (s) {
@@ -843,6 +1116,22 @@
       if (RUN) RUN.playerCbs.forEach(function (cb) { try { cb(PL); } catch (e) { console.error(e); } });
       sched();
     }, err);
+    if (!isTV) {
+      // the guest's own "Not you?" in the phone header (lobby and every game screen)
+      $('#pv-head').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-pact]'); if (!b) return;
+        var a = b.dataset.pact;
+        if (a === 'leave') leaveArm = true; else if (a === 'leave-no') leaveArm = false;
+        else if (a === 'leave-go') { b.disabled = true; leaveRoom(); return; }
+        sched();
+      });
+      // the host merged this phone's typed-in name into a guest-list entry: carry on as that entry
+      db.doc('moved/' + myId).onSnapshot(function (s) {
+        var d = s.exists && s.data(); if (!d || !d.to || d.to === myId) return;
+        try { localStorage.setItem('mp-id', d.to); localStorage.removeItem('mp-name'); } catch (e) { }
+        location.reload();
+      }, err);
+    }
     db.collection('players').onSnapshot(function (s) {
       var all = s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
       // guests still expected (on the guest list, not yet joined) stay out of games and scores

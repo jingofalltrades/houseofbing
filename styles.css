@@ -796,3 +796,53 @@ details.nar-lines li .btn{flex:none}
 .nar-ctl{display:flex;flex-wrap:wrap;gap:8px;flex-basis:100%}
 .nar-ctl .btn{flex:1 1 auto}
 @media (prefers-reduced-motion:reduce){.nar-unmute{animation:none}}
+/* keepsakes (core/export.js): preview sheet for the standings poster and player cards */
+.ex-sheet{position:fixed;inset:0;z-index:60;background:#0F1923;overflow:auto;-webkit-overflow-scrolling:touch;
+  padding:max(14px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  display:flex;flex-direction:column;gap:12px;align-items:center}
+.ex-bar{width:100%;max-width:900px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ex-title{font:400 26px/1.1 var(--display);text-transform:uppercase;letter-spacing:.01em}
+.ex-status{font:600 15px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:30px 0}
+.ex-imgs{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;width:100%;max-width:900px}
+.ex-imgs img{display:block;height:auto;max-width:100%;-webkit-touch-callout:default;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.ex-standings .ex-imgs img{width:min(100%,640px)}
+.ex-card .ex-imgs img{width:auto;max-width:min(100%,420px);max-height:calc(100vh - 250px);max-height:calc(100dvh - 250px)}
+.ex-cards .ex-imgs img{width:calc(50% - 7px);max-width:260px}
+.ex-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;position:sticky;bottom:0;padding:10px;background:rgba(15,25,35,.92);width:100%;max-width:900px}
+.ex-acts .btn{flex:1 1 140px}
+.ex-hint{max-width:640px;text-align:center;margin:0}
+@media print{
+  html.ex-printing body{background:#fff;padding:0}
+  html.ex-printing #app{display:none!important}
+  html.ex-printing .ex-sheet{position:static;inset:auto;background:#fff;overflow:visible;padding:0;display:block}
+  html.ex-printing .ex-bar,html.ex-printing .ex-acts,html.ex-printing .ex-hint,html.ex-printing .ex-status{display:none!important}
+  html.ex-printing .ex-imgs{display:block;max-width:none}
+  html.ex-printing .ex-imgs img{box-shadow:none}
+  html.ex-printing .ex-standings .ex-imgs img{width:auto;max-width:100%;max-height:100vh;margin:0 auto}
+  html.ex-printing .ex-card .ex-imgs img,html.ex-printing .ex-cards .ex-imgs img{display:inline-block;width:2.5in;height:3.5in;max-width:none;margin:0;vertical-align:top;break-inside:avoid}
+  @page{margin:.4in}
+}
+
+/* Host screens: which one runs the game timers (Run tab) */
+.leadline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:8px 0 0;font:600 14px/1.3 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--good)}
+.leadline::before{content:'';width:8px;height:8px;background:currentColor;flex:none}
+.leadline.other{color:var(--warn)}
+.leadline.other span{flex:1 1 200px}
+#hj-msg:empty{display:none}
+#hj-msg{margin:8px 0}
+
+/* phone header: name, tickets, "Not you?" */
+.pv-top{justify-content:space-between;flex-wrap:nowrap;margin-bottom:12px}
+.pv-top .me-who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leave-card{border-color:var(--v-red)}
+/* host Players tab: fixes for a wrong name */
+.plist .pl-fix{grid-column:1/-1;justify-content:flex-end}
+.plist .pl-fix select{width:auto;max-width:60%}
+.plist .pl-waiting{grid-template-columns:1fr}
+/* permanent deletes: host Players tab "Delete data", start page "Delete an old room" */
+.card.danger{border-left:3px solid var(--brass)}
+.card.danger .btn[aria-pressed="true"]{outline:2px solid var(--brass);outline-offset:-2px}
+.del-confirm{margin-top:12px;padding:12px;background:var(--brass-soft);border:1px solid var(--brass)}
+.del-confirm p{margin:0 0 10px}
+details.del-old summary{cursor:pointer;font:700 15px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+details.del-old[open] summary{margin-bottom:8px;color:var(--ink)}

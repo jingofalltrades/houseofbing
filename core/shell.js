@@ -493,6 +493,7 @@
       return db.doc('players/' + id).update({ expected: null, joinedAt: now() }).then(function () {
         try { localStorage.setItem('mp-id', id); localStorage.setItem('mp-name', d.name || ''); } catch (e) { }
         location.reload();
+        return true;
       });
     }).catch(function () { flash('Could not join. Check your connection and try again.'); });
   }
@@ -565,12 +566,18 @@
     SCREENS.forEach(function (s) { $('#pv-' + s).hidden = s !== w; });
     $('#game-player').hidden = w !== 'game';
   }
+  // Join screen. Guests on the list pick their own player card (photo, name underneath); typing a
+  // name is the quiet fallback for people not on the list, folded behind "Not on the list?".
+  // With nobody on the list, the name field is the whole screen and its button is the main one.
+  var joinOpen = false;
   function renderJoin() {
     var el = $('#pv-join');
     if (!el.dataset.built) {
       el.dataset.built = '1';
-      el.innerHTML = '<div id="join-roster"></div><div class="card"><h2 id="join-h">Take a seat</h2><p>Pick the name the group will see on the scoreboard.</p><label for="nm">Your name</label><input id="nm" type="text" maxlength="20" value="' + esc(myName) + '" autocomplete="off">' +
-        '<div style="margin-top:12px"><button class="btn block" id="joinbtn">Join the night</button></div></div>';
+      el.innerHTML = '<div id="join-roster"></div>' +
+        '<button type="button" class="join-more" id="join-more" aria-expanded="false" aria-controls="join-form" hidden>Not on the list? <u>Add your name</u></button>' +
+        '<div class="card" id="join-form"><h2 id="join-h">Take a seat</h2><p id="join-p">Pick the name the group will see on the scoreboard.</p><label for="nm">Your name</label>' +
+        '<div class="join-row"><input id="nm" type="text" maxlength="20" value="' + esc(myName) + '" autocomplete="off" autocapitalize="words"><button class="btn" id="joinbtn">Join the night</button></div></div>';
       var go = function () {
         var v = ($('#nm').value.trim() || 'Guest').slice(0, 20);
         try { localStorage.setItem('mp-name', v); } catch (e) { }
@@ -579,13 +586,36 @@
       };
       $('#joinbtn').onclick = go;
       $('#nm').onkeydown = function (e) { if (e.key === 'Enter') go(); };
-      $('#join-roster').addEventListener('click', function (e) { var b = e.target.closest('[data-claim]'); if (b) { b.disabled = true; claimGuest(b.dataset.claim); } });
+      $('#join-more').onclick = function () {
+        joinOpen = !joinOpen; renderJoin();
+        if (joinOpen) { try { $('#nm').focus(); $('#join-form').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { } }
+      };
+      $('#join-roster').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-claim]'), grid = $('#join-roster .claim');
+        if (!b || b.disabled || (grid && grid.classList.contains('busy'))) return;
+        b.disabled = true; b.classList.add('picked'); if (grid) grid.classList.add('busy');
+        Promise.resolve(claimGuest(b.dataset.claim)).then(function (ok) {
+          if (ok) return;
+          b.disabled = false; b.classList.remove('picked'); if (grid) grid.classList.remove('busy');
+        });
+      });
     }
     var list = ROSTER.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
-    var html = list.length ? '<div class="card"><h2>Find your name</h2><p>Tap your name to join. Your photo goes up on the TV.</p><div class="claim">' +
-      list.map(function (p) { return '<button class="btn ghost" data-claim="' + esc(p.id) + '">' + face(p) + esc(p.name) + '</button>'; }).join('') + '</div></div>' : '';
+    var html = list.length ? '<div class="card join-cards"><h2>Find your name</h2><p>Tap your card to join. Your photo goes up on the TV.</p><div class="claim">' +
+      list.map(function (p) {
+        return '<button type="button" class="pcard" data-claim="' + esc(p.id) + '" aria-label="Join as ' + esc(p.name) + '">' +
+          '<span class="pc-pic">' + face(p, 'tile') + '<span class="pc-go">Joining</span></span><span class="pc-nm">' + esc(p.name) + '</span></button>';
+      }).join('') + '</div></div>' : '';
     if ($('#join-roster').dataset.html !== html) { $('#join-roster').innerHTML = html; $('#join-roster').dataset.html = html; }
-    $('#join-h').textContent = list.length ? 'Not on the list?' : 'Take a seat';
+    var quiet = !!list.length, open = !quiet || joinOpen;
+    $('#join-more').hidden = !quiet;
+    $('#join-more').setAttribute('aria-expanded', String(quiet && joinOpen));
+    $('#join-form').hidden = !open;
+    $('#join-form').classList.toggle('quiet', quiet);
+    $('#joinbtn').className = quiet ? 'btn ghost' : 'btn block';
+    $('#joinbtn').textContent = quiet ? 'Join' : 'Join the night';
+    $('#join-h').textContent = quiet ? 'Add your name' : 'Take a seat';
+    $('#join-p').textContent = quiet ? 'Only if your card is not above. This is the name the group sees on the scoreboard.' : 'Pick the name the group will see on the scoreboard.';
   }
   function renderPlayer() {
     var me = PL.find(function (p) { return p.id === myId; });

@@ -112,14 +112,14 @@ const BOTS = 5, N = BOTS + 1;
 
   /* ---------- Quick Draw ---------- */
   await host.waitForSelector('[data-act=intro-start]'); await host.click('[data-act=intro-start]');
-  // the phone taps 150 ms after BING, and taps on the first fake word it sees
+  // the phone taps 500 ms after BING in practice (so the screenshot catches it), 150 ms in the heat,, and taps on the first fake word it sees
   await ph.evaluate(() => {
-    window.__qd = { fakes: 0, taps: 0 };
+    window.__qd = { fakes: 0, taps: 0, delay: 500 };
     setInterval(() => {
       const s = document.querySelector('.qd-stage'); if (!s) return;
       const w = s.querySelector('b').textContent;
       const tap = () => s.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-      if (/^BING!$/.test(w) && s.dataset.done !== s.parentNode.querySelector('.sk-draw').textContent) { s.dataset.done = s.parentNode.querySelector('.sk-draw').textContent; setTimeout(() => { tap(); window.__qd.taps++; }, 150); }
+      if (/^BING!$/.test(w) && s.dataset.done !== s.parentNode.querySelector('.sk-draw').textContent) { s.dataset.done = s.parentNode.querySelector('.sk-draw').textContent; setTimeout(() => { tap(); window.__qd.taps++; }, window.__qd.delay); }
       else if (s.classList.contains('go') && w !== 'BING!' && !window.__qd.fakes) { window.__qd.fakes++; tap(); }
     }, 10);
   });
@@ -131,6 +131,7 @@ const BOTS = 5, N = BOTS + 1;
   t = await tree(); const pr = t.games[t.night.state.run];
   console.log('Quick Draw practice pat', JSON.stringify(pr.result.taps.pat), 'fakes tapped', await ph.evaluate(() => window.__qd.fakes));
   if (Object.keys(pr.result.pts || {}).length) fail('Quick Draw practice paid');
+  await ph.evaluate(() => { window.__qd.delay = 150; });
   await act('start');
   await ph.waitForSelector('.qd-stage.hit', { timeout: 20000 }); await shot(ph, 'qd-phone-hit');
   await tv.waitForSelector('#tv-game .tv-round li', { timeout: 15000 }); await shot(tv, 'qd-tv-fastest');

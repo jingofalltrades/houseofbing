@@ -59,7 +59,7 @@ function wav(sec) {
   // the House Spy item gets its intro switched off in the Lineup tab
   await host.click('[data-sub=lineup]'); await host.waitForSelector('[data-act=toggle-intro]');
   const boxes = await host.$$('[data-act=toggle-intro]');
-  const nGames = await host.evaluate(() => Object.keys(window.HOB.games).length);
+  const nGames = await host.evaluate(() => Object.keys(window.HOB.games).filter(id => !window.HOB.games[id].interlude).length);
   if (boxes.length !== nGames) fail('intro checkboxes ' + boxes.length + ' of ' + nGames);
   await boxes[1].uncheck(); await host.waitForTimeout(200);
 

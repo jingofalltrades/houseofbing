@@ -77,7 +77,7 @@ const BOTS = Number(process.env.BOTS) || 12, N = BOTS + 1; // bots plus one gues
     }).filter(Boolean), lastSel);
     if (bad.length) fail(what + ': ' + bad.join(' | '));
   };
-  const GAMES = await host.evaluate(() => Object.keys(window.HOB.games).length);
+  const GAMES = await host.evaluate(() => Object.keys(window.HOB.games).filter(id => !window.HOB.games[id].interlude).length);
   for (let g = 0; g < GAMES; g++) {
     await host.waitForSelector('[data-act=intro-start]'); await host.click('[data-act=intro-start]');
     await host.waitForSelector('#game-host [data-act]');

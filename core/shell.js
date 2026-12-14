@@ -288,6 +288,24 @@
     enq(function () { return db.doc('night/reveal').delete(); });
     sched();
   }
+  // Before the party: clear scores and game data like resetNight, keep the lineup, settings, guest
+  // list, photos and host code, put every guest-list name back to "not joined" so guests can claim
+  // it on their own phone, and remove test bots and players who joined without being on the list.
+  function partyReset() {
+    resetNight();
+    var all = PL.slice();
+    enq(function () {
+      var p = db.doc('games').delete();
+      all.forEach(function (pl) {
+        p = p.then(function () {
+          if (pl.addedAt && !pl.bot) return db.doc('players/' + pl.id).update({ expected: true, joinedAt: null });
+          return db.doc('players/' + pl.id).delete().then(function () { return pl.bot ? null : db.doc('photos/' + pl.id).delete(); });
+        });
+      });
+      return p;
+    });
+    flash('Ready for the party. Scores are cleared and every guest is back on the list.');
+  }
 
   function total(id) {
     var t = (SC.adj && SC.adj[id]) || 0, G = SC.games || {};
@@ -610,7 +628,8 @@
   }
   function buildPlayersTab() {
     $('#sub-players').innerHTML = '<div class="card"><h2>Players</h2><div class="row" style="margin-bottom:8px"><input id="botn" type="number" min="1" max="20" value="12" style="width:84px" aria-label="Number of test bots"><button class="btn ghost sm" data-act="addbots">Add test bots</button><button class="btn ghost sm" data-act="clearbots">Remove bots</button></div><p class="hint">Bots take part in games so you can rehearse scoring with a full table.</p>' +
-      (window.HOBExport ? '<div class="row" style="margin-bottom:8px"><button class="btn ghost sm" data-ex="standings">Standings image or PDF</button><button class="btn ghost sm" data-ex="cards">All player cards</button></div>' : '') + '<ul class="plist" id="pl-list"></ul><div class="row" style="margin-top:14px"><button class="btn ghost sm" data-act="reset-night" id="resetbtn">Reset the night and all scores</button></div></div>';
+      (window.HOBExport ? '<div class="row" style="margin-bottom:8px"><button class="btn ghost sm" data-ex="standings">Standings image or PDF</button><button class="btn ghost sm" data-ex="cards">All player cards</button></div>' : '') + '<ul class="plist" id="pl-list"></ul><div class="row" style="margin-top:14px"><button class="btn ghost sm" data-act="reset-night" id="resetbtn">Reset the night and all scores</button></div></div>' +
+      '<div class="card"><h2>Get ready for the party</h2><p>Use this after a practice run. It keeps the lineup, game settings, questions, guest list, photos and host code. It clears all scores and game progress, puts every guest-list name back to not joined so guests can tap it on their own phone, and removes test bots and anyone who joined without being on the guest list.</p><div class="row"><button class="btn sm" data-act="party-reset" id="partybtn">Get ready for the party</button></div></div>';
   }
 
   /* ---------- invites ---------- */
@@ -631,7 +650,6 @@
     var img = ''; try { img = qrDataUrl(6); } catch (e) { }
     $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show QR on screen</button><a class="btn sm ghost" href="' + esc(tvUrl()) + '" target="_blank" rel="noopener">Open TV screen</a></div></div></div><p class="hint">Open the TV screen link on the computer connected to the TV once. It follows the whole night on its own: the lobby, each game, standings after every round, the overall leaderboard after every game, and the final reveal (run it from the Run tab when the night ends).</p></div>' + hostCard() +
       '<div class="card"><h2>Guest list and photo booth</h2><p>Load the guest list with a default photo each, then take everyone\'s photo as they arrive. Guests on the list tap their name to join.</p><div class="row"><a class="btn sm" href="booth.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the photo booth</a></div></div>' +
-      '<div class="card"><h2>Narrator</h2><p>Every game opens with a narrated intro on the TV. Read and hear each line with tonight\'s settings, pick the voice, and check which lines have recordings.</p><div class="row"><a class="btn sm" href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the narrator</a></div></div>' +
       '<div class="card"><h2>Live leaderboard (optional)</h2><p>The TV screen already shows the standings. This page shows only the live leaderboard, for a second screen.</p><div class="row"><a class="btn sm ghost" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open leaderboard only</a></div></div>';
   }
   function copyText(url, ok) {
@@ -674,6 +692,10 @@
     else if (a === 'copy-host') copyText(hostUrl(), 'Host link copied.');
     else if (a === 'show-pin') { pinShown = !pinShown; renderInvite(); }
     else if (a === 'present') showBig();
+    else if (a === 'party-reset') {
+      if (_dn() < resetArm) { resetArm = 0; b.textContent = 'Get ready for the party'; partyReset(); }
+      else { resetArm = _dn() + 3500; b.textContent = 'Tap again to confirm'; setTimeout(function () { if (resetArm && _dn() >= resetArm - 100) { resetArm = 0; b.textContent = 'Get ready for the party'; } }, 3600); }
+    }
     else if (a === 'reset-night') {
       if (_dn() < resetArm) { resetArm = 0; b.textContent = 'Reset the night and all scores'; resetNight(); }
       else { resetArm = _dn() + 3500; b.textContent = 'Tap again to confirm'; setTimeout(function () { if (resetArm && _dn() >= resetArm - 100) { resetArm = 0; b.textContent = 'Reset the night and all scores'; } }, 3600); }

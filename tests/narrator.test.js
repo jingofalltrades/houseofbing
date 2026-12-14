@@ -8,7 +8,11 @@ const spy = require('../games/house-spy.js');
 const relay = require('../games/sketch-relay.js');
 const bluff = require('../games/birthday-bluff.js');
 const frag = require('../games/fragments.js');
-const GAMES = { 'memory-poker': mp, 'house-spy': spy, 'sketch-relay': relay, 'birthday-bluff': bluff, fragments: frag };
+const sharp = require('../games/sharpshooter.js');
+const qd = require('../games/quick-draw.js');
+const shape = require('../games/shape-shift.js');
+const SK = require('../games/skill-kit.js');
+const GAMES = { 'memory-poker': mp, 'house-spy': spy, 'sketch-relay': relay, 'birthday-bluff': bluff, fragments: frag, sharpshooter: sharp, 'quick-draw': qd, 'shape-shift': shape };
 const P = ids => ids.map(id => ({ id }));
 
 test('every game has a script, every placeholder is filled, line ids are unique', () => {
@@ -78,4 +82,24 @@ test('Fragments: quoted team tickets match finalTickets', () => {
   const r = frag.finalTickets(teams, { 0: 5, 1: 3, 2: 1 }, s);
   assert.deepStrictEqual([r.pts.a, r.pts.b, r.pts.c], [f.firstPlace, f.secondPlace, f.participation]);
   assert.ok(!N.lines('fragments', s).some(l => l.id === 'fragment'), 'second look line skipped when off');
+});
+
+test('Skill games: quoted points and tickets match the scoring', () => {
+  const pl = P(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']);
+  const entries = pl.map((p, i) => ({ id: p.id, v: 100 - i }));
+  const s = Object.assign({}, sharp.DEFAULTS, { placements: '7,6', topHalf: 3, participation: 2, hit: 12, miss: 4, cake: 20 });
+  const f = N.facts('sharpshooter', s), t = SK.tierTickets(pl, entries, s);
+  assert.deepStrictEqual([t.pts.a, t.pts.b, t.pts.c, t.pts.e], [f.first, f.second, f.topHalf, f.participation]);
+  assert.strictEqual(sharp.points({ h: 2, m: 1, f: 1 }, s), 2 * f.hit - f.miss - f.cake < 0 ? 0 : 2 * f.hit - f.miss - f.cake);
+  assert.strictEqual(sharp.points({ h: 3, m: 1 }, s), 3 * f.hit - f.miss);
+  assert.match(N.lines('sharpshooter', s).map(l => l.text).join(' '), /Each hit scores twelve points/);
+  const q = Object.assign({}, qd.DEFAULTS, { draws: 7, practiceDraws: 0 });
+  const qf = N.facts('quick-draw', q);
+  assert.strictEqual(qf.keep, 5);
+  // the best `keep` draws count: two fouls out of seven cost nothing
+  assert.strictEqual(qd.heatTime({ d0: { ms: 200 }, d1: { ms: 200 }, d2: { ms: 200 }, d3: { ms: 200 }, d4: { ms: 200 }, d5: { foul: 'fake' } }, 7), 200);
+  assert.ok(!N.lines('quick-draw', q).some(l => l.id === 'practice'), 'practice line skipped when 0');
+  const sh = Object.assign({}, shape.DEFAULTS, { right: 8, wrong: 2 });
+  const sf = N.facts('shape-shift', sh);
+  assert.strictEqual(shape.points({ h: 3, m: 2 }, sh), 3 * sf.right - 2 * sf.wrong);
 });

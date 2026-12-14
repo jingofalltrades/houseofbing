@@ -55,6 +55,23 @@
       f.rows = pl.map(function (v, i) { return [ORD[i] + ' place team, each member', plus(v)]; });
       f.rows.push(['Teams below that, each member', plus(part)]);
       return f;
+    },
+    /* skill games: tickets by place (games/skill-kit.js tierTickets) */
+    'sharpshooter': function (s) {
+      var f = tiers(s, [5, 4, 3]);
+      f.rounds = int(s.rounds, 3); f.sec = int(s.sec, 30); f.practiceSec = int(s.practiceSec, 10); f.hit = int(s.hit, 10); f.miss = int(s.miss, 3); f.cake = int(s.cake, 15);
+      return f;
+    },
+    'quick-draw': function (s) {
+      var f = tiers(s, [4, 3, 2]);
+      f.draws = int(s.draws, 5); f.keep = Math.max(1, Math.ceil(f.draws * 0.6)); f.practiceDraws = int(s.practiceDraws, 2); f.to = int(s.to, 3); f.finalist = int(s.finalist, 2); f.champion = int(s.champion, 5);
+      f.rows.push(['Both finalists', plus(f.finalist)], ['Champion, on top', plus(f.champion)]);
+      return f;
+    },
+    'shape-shift': function (s) {
+      var f = tiers(s, [5, 4, 3]);
+      f.rounds = int(s.rounds, 2); f.sec = int(s.sec, 45); f.practiceSec = int(s.practiceSec, 15); f.right = int(s.right, 10); f.wrong = int(s.wrong, 5);
+      return f;
     }
   };
   // choice interludes: rows come from games/choice.js (loaded after this file in the browser)
@@ -69,6 +86,13 @@
     f.rows = CH && !all ? CH.DILEMMAS[c.dilemma].rules(c, n || 12) : [];
     return f;
   };
+  function tiers(s, d) {
+    var pl = list(s.placements, d), part = int(s.participation, 1), half = Math.max(part, int(s.topHalf, 2));
+    var f = { first: Math.max(part, pl[0]), second: Math.max(part, pl.length > 1 ? pl[1] : half), third: Math.max(part, pl.length > 2 ? pl[2] : half), topHalf: half, participation: part };
+    f.rows = pl.map(function (v, i) { return [ORD[i] + ' place', plus(Math.max(part, v))]; });
+    f.rows.push(['Rest of the top half', plus(half)], ['Everyone else', plus(part)]);
+    return f;
+  }
   function facts(game, settings, nPlayers) { var F = FACTS[game]; return F ? F(settings || {}, nPlayers) : { rows: [] }; }
 
   /* ---------- filling in the words ---------- */

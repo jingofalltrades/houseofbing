@@ -156,6 +156,64 @@
     ]
   };
 
+  /* Values: rounds, sec, practiceSec, hit, miss, cake, first, second, third, topHalf, participation */
+  N['sharpshooter'] = {
+    lines: [
+      { id: 'open', say: 'Players. Your next game is... Sharpshooter.', show: 'title' },
+      { id: 'premise', say: 'Tonight, the House tests your hands. Not your memory. Not your lies. Just your aim.' },
+      { id: 'targets', say: 'Targets will appear on your phone. Tap them. Each hit scores {hit|point}. Each missed tap costs {miss|point}.', show: 'steps' },
+      { id: 'fair', say: 'Every player faces the same targets, in the same order. There is no luck here.', show: 'steps' },
+      { id: 'drills', say: 'Each round is a new drill. Gridshot. Flick, where faster hits score more. And then... do not shoot the cake. Shooting a cake costs {cake|point}.', show: 'steps' },
+      { id: 'practice', say: 'First, a practice round of {practiceSec|second}. It pays nothing. Use it.', show: 'steps', if: 'practiceSec' },
+      { id: 'score', say: 'Each round lasts {sec|second}. The sharpest shooter earns {first|ticket}. Every player in the top half earns at least {topHalf|ticket}. Everyone else, {participation|ticket}.', show: 'score' },
+      { id: 'begin', say: 'There will be {rounds|round}. Steady hands. Let the game... begin.' }
+    ],
+    phone: [
+      'Hold your phone upright. Tap every target.',
+      'Missed taps cost points. Faster is better.',
+      'Everyone gets the same targets. In the last drill, spare the cakes.'
+    ]
+  };
+
+  /* Values: draws, keep (best draws that count), practiceDraws, to, first, topHalf, participation, finalist, champion */
+  N['quick-draw'] = {
+    lines: [
+      { id: 'open', say: 'Players. Your next game is... Quick Draw.', show: 'title' },
+      { id: 'premise', say: 'In the House, hesitation is fatal. And so is impatience.' },
+      { id: 'wait', say: 'Your phone will say WAIT. Then it will flash: BING. Tap the moment you see it. Your phone times you to the millisecond.', show: 'steps' },
+      { id: 'fakes', say: 'But the House lies. Other words will flash. BONG. BLING. Tap on a fake, or tap too early, and that draw is a foul.', show: 'steps' },
+      { id: 'heat', say: 'Everyone plays the heat together. {draws|draw}. Your best {keep} count.', show: 'steps' },
+      { id: 'practice', say: 'First, {practiceDraws|draw} of practice, for nothing.', show: 'steps', if: 'practiceDraws' },
+      { id: 'score', say: 'The fastest hand in the heat earns {first|ticket}. Every player in the top half, at least {topHalf|ticket}. Everyone else, {participation|ticket}.', show: 'score' },
+      { id: 'final', say: 'Then the two fastest face each other, here, on the big screen. First to {to|win}. Each finalist earns {finalist|ticket}. The champion earns {champion|ticket} more.', show: 'score' },
+      { id: 'begin', say: 'Hands off your screens. Let the game... begin.' }
+    ],
+    phone: [
+      'Wait for BING! Then tap as fast as you can.',
+      'Fake words flash too. Tapping on one, or tapping early, is a foul.',
+      'The two fastest play a final on the TV.'
+    ]
+  };
+
+  /* Values: rounds, sec, practiceSec, right, wrong, first, topHalf, participation */
+  N['shape-shift'] = {
+    lines: [
+      { id: 'open', say: 'Players. Your next game is... Shape Shift.', show: 'title' },
+      { id: 'premise', say: 'Some minds see only what is in front of them. Tonight, the House asks you to see around corners.' },
+      { id: 'turned', say: 'A shape appears. Below it, four more. Only one is the same shape, turned. The others are its reflection. Find the true one.', show: 'steps' },
+      { id: 'stack', say: 'Or a pile of blocks appears. Count every one. Nothing floats, so the hidden blocks count too.', show: 'steps' },
+      { id: 'speed', say: 'Answer as many as you can in {sec|second}. A right answer scores {right|point}. A wrong one costs {wrong|point}, and locks you out for a moment.', show: 'steps' },
+      { id: 'practice', say: 'First, {practiceSec|second} of practice, for nothing.', show: 'steps', if: 'practiceSec' },
+      { id: 'score', say: 'The sharpest mind earns {first|ticket}. Every player in the top half earns at least {topHalf|ticket}. Everyone else, {participation|ticket}.', show: 'score' },
+      { id: 'begin', say: 'There will be {rounds|round}. Look carefully. Let the game... begin.' }
+    ],
+    phone: [
+      'Find the shape that is only turned, not flipped.',
+      'Or count every block in the pile, hidden ones too.',
+      'Right answers score. Wrong ones cost points and lock you out for a second.'
+    ]
+  };
+
   if (typeof window !== 'undefined') window.HOB_NARRATION = N;
   if (typeof module !== 'undefined') module.exports = N;
 })();

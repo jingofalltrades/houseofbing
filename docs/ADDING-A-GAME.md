@@ -70,6 +70,7 @@ Registering with `interlude: true` makes the item a between-games interlude (gam
 
 - Name host buttons `data-act` values freely. The shell ignores clicks inside the game's host panel.
 - `games/party-kit.js` (`HOB.kit`) has shared helpers: timers, a render loop that calls you when a timed phase runs out, a finger drawing pad, bot scribbles and drawing tiles.
+- `games/skill-kit.js` (`HOB.skill`) is for games of skill on the phone: a full-screen play surface that does not scroll or zoom, seeded random numbers so every phone gets the same sequence, tickets by place, and `sprint(def)`, which builds a whole timed game (practice, countdown, live race on the TV, results, standings) from an `arena` function. See `games/sharpshooter.js`. Time anything that matters on the phone with `performance.now()`, never by when a write reaches the database.
 
 - Only the host client runs timers and writes scores.
 - Realtime Database drops empty arrays, objects and null. Guard every read: `(x.list || [])`.

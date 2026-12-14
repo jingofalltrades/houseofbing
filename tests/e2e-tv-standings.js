@@ -1,4 +1,4 @@
-// Browser run of the one TV screen through a whole night: every game shows the game's standings
+// Browser run of the one TV screen through a whole night: every game in the default lineup shows the game's standings
 // after a round (portraits, place, tickets from the game, +N for the round), the overall board
 // animates in after each game, and the end of the night runs the final reveal from the host's Run tab.
 // The TV is opened once and never reloaded. Needs Playwright. Run: node tests/e2e-tv-standings.js
@@ -77,7 +77,8 @@ const BOTS = Number(process.env.BOTS) || 12, N = BOTS + 1; // bots plus one gues
     }).filter(Boolean), lastSel);
     if (bad.length) fail(what + ': ' + bad.join(' | '));
   };
-  for (let g = 0; g < 5; g++) {
+  const GAMES = await host.evaluate(() => Object.keys(window.HOB.games).length);
+  for (let g = 0; g < GAMES; g++) {
     await host.waitForSelector('[data-act=intro-start]'); await host.click('[data-act=intro-start]');
     await host.waitForSelector('#game-host [data-act]');
     const title = (await host.textContent('#h-night .lab')).replace(/ · .*/, ''); titles.push(title);

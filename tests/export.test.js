@@ -59,3 +59,16 @@ test('file names are safe and sort by rank', () => {
   assert.strictEqual(X.fileName('standings', null, 'pdf'), 'house-of-bing-final-standings.pdf');
   assert.strictEqual(X.fileName('cards', null, 'pdf'), 'house-of-bing-player-cards.pdf');
 });
+
+test('single card styles: file names and PDF page sizes', () => {
+  const row = { rank: 3, name: 'Ana Lee' };
+  assert.strictEqual(X.fileName('card', row, 'jpg'), 'house-of-bing-card-03-ana-lee.jpg');
+  assert.strictEqual(X.fileName('card', row, 'jpg', 'framed'), 'house-of-bing-card-ana-lee.jpg');
+  assert.strictEqual(X.fileName('card', row, 'pdf', 'photo'), 'house-of-bing-photo-ana-lee.pdf');
+  assert.deepStrictEqual(X.styles.map(s => s.key), ['full', 'framed', 'photo']);
+  const pg = (k, s, w, h) => { const p = X.singlePage(k, s, w, h)[0]; return [p.w, p.h]; };
+  assert.deepStrictEqual(pg('card', 'full', 1000, 1400), [180, 252]);
+  assert.deepStrictEqual(pg('card', 'framed', 1000, 1400), [180, 252]);
+  assert.deepStrictEqual(pg('card', 'photo', 480, 640), [216, 288]);
+  assert.deepStrictEqual(pg('standings', 'photo', 1200, 2400), [612, 1224]);
+});

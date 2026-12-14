@@ -48,7 +48,7 @@ const check = (ok, m) => { if (!ok) fail(m); else console.log('ok -', m); };
   await landing();
   check(/Rooms you host or join show up here/.test(await pg.textContent('#my-rooms')), 'an empty list says what it is for');
   check(await pg.isVisible('[data-mr=signin]'), 'Sign in with Google is offered');
-  check(!(await pg.$('.del-old')), 'the old "Delete an old room" box is gone');
+  check(!(await pg.isVisible('.del-old')), 'visitors see Your rooms, not the admin-only Delete an old room');
   await pg.click('#host-new');
   await pg.waitForFunction(() => { const r = (window.__fakeTree().rooms || {}); const c = new URLSearchParams(location.search).get('room'); return c && r[c] && r[c].host && r[c].host.pin; });
   const CODE = await pg.evaluate(() => new URLSearchParams(location.search).get('room'));

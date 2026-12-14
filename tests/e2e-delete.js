@@ -1,10 +1,10 @@
 // Browser run of the permanent deletes: the host's "Delete data" card (game history, all photos, the whole room),
-// other screens leaving a deleted room, and the booth's per-guest deletes. The start page's delete (Your rooms)
-// is in tests/e2e-my-rooms.js.
+// other screens leaving a deleted room, the start page's "Delete an old room" (admin only), and the booth's per-guest deletes.
 // Run: node tests/e2e-delete.js (about 30 seconds). SHOTS=dir saves screenshots.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
+const ADMIN = (s => ({ salt: s, iter: 50, hash: require('../core/admin.js').derive('party admin', s, 50) }))('test-salt'); // test passcode: 'party admin'
 const fake = fs.readFileSync(path.join(__dirname, 'fake-firebase.js'), 'utf8');
 const qr = `window.qrcode=function(){return{addData(){},make(){},createDataURL(){return 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}}}`;
 const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
@@ -17,6 +17,7 @@ const PIC = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
     const u = r.request().url();
     if (u.includes('firebase-app-compat')) return r.fulfill({ body: fake, contentType: 'text/javascript' });
     if (u.includes('firebase-database-compat')) return r.fulfill({ body: '', contentType: 'text/javascript' });
+    if (u.endsWith('/admin-config.js')) return r.fulfill({ body: 'window.HOB_ADMIN=' + JSON.stringify(ADMIN) + ';', contentType: 'text/javascript' });
     if (u.includes('qrcode')) return r.fulfill({ body: qr, contentType: 'text/javascript' });
     const m = u.match(/^http:\/\/app\.test\/([^?]*)/);
     if (m) {
@@ -95,7 +96,33 @@ const PIC = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
   await shot(guest, 'guest-after-room-deleted');
   await guest.close(); await tv.close(); await host2.close();
 
-  // 4. booth: delete one guest's photo, then remove a guest
+  // 4. start page: delete an old room by room code and host code
+  await put(host, 'rooms/OLD1', { host: { pin: '123456' }, players: { a: { name: 'A' }, b: { name: 'Bot', bot: true } }, photos: { a: { url: PIC } }, night: { state: { mode: 'lobby' } } });
+  await put(host, 'rooms/OLD2', { players: { a: { name: 'A' } } });
+  await put(host, 'rooms/KEEP', { host: { pin: '654321' }, players: { a: { name: 'A' } } });
+  check(await host.isHidden('details.del-old'), 'Delete an old room is hidden until the admin passcode is entered');
+  await host.click('#adm-open'); await host.fill('#adm-pass', 'party admin'); await host.click('#adm-go');
+  await host.waitForSelector('details.del-old:visible');
+  await host.click('details.del-old summary');
+  await host.fill('#dr-code', 'old1'); await host.fill('#dr-pin', '000000'); await host.click('#dr-check');
+  await host.waitForFunction(() => /does not match/.test(document.querySelector('#dr-msg').textContent));
+  check(await host.isHidden('#dr-go'), 'a wrong host code is refused');
+  await host.fill('#dr-code', 'NOPE'); await host.click('#dr-check');
+  await host.waitForFunction(() => /No room NOPE/.test(document.querySelector('#dr-msg').textContent));
+  check(true, 'an unknown room is refused');
+  await host.fill('#dr-code', 'OLD1'); await host.fill('#dr-pin', '123456'); await host.click('#dr-check');
+  await host.waitForSelector('#dr-go:not([hidden])');
+  check(/1 guest, 1 bot, 1 photo, 0 games/.test(await host.textContent('#dr-msg')) && (await room(host, 'OLD1')), 'the right host code shows what is in the room, and deletes nothing yet');
+  await shot(host, 'landing-delete-check');
+  await host.click('#dr-go'); await host.waitForFunction(() => /is deleted/.test(document.querySelector('#dr-msg').textContent));
+  check(!(await room(host, 'OLD1')) && (await room(host, 'KEEP')), 'Delete forever removes that room only');
+  await host.fill('#dr-code', 'OLD2'); await host.click('#dr-check');
+  await host.waitForSelector('#dr-go:not([hidden])');
+  check(/no host code/.test(await host.textContent('#dr-msg')), 'an old room from before host codes needs no host code');
+  await host.click('#dr-cancel');
+  check(await room(host, 'OLD2'), 'Cancel deletes nothing');
+
+  // 5. booth: delete one guest's photo, then remove a guest
   await put(host, 'rooms/BOO', { host: { pin: '111111' }, players: { a: { name: 'Ana', expected: true, addedAt: 1 }, b: { name: 'Ben', joinedAt: 2 } }, photos: { a: { url: PIC, kind: 'default' }, b: { url: PIC, kind: 'booth' } } });
   const booth = await ctx.newPage(); watch(booth, 'booth');
   await booth.goto('http://app.test/booth.html?room=BOO'); await booth.click('[data-tab=list]');

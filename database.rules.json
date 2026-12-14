@@ -6,6 +6,10 @@
         ".write": true
       }
     },
+    "narration": {
+      ".read": true,
+      ".write": true
+    },
     "users": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",

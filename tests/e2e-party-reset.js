@@ -2,10 +2,11 @@
 // Run: node tests/e2e-party-reset.js
 // After a practice run it must keep the lineup, guest list, photos and host code, clear scores and game
 // data, put claimed guest-list names back to not joined, and remove bots and self-joined test players.
-// Also checks the start page's Setup card links to the narrator.
+// Also checks the admin passcode: Setup (narrator) and Delete an old room are hidden until it is entered.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
+const ADMIN = (s => ({ salt: s, iter: 50, hash: require('../core/admin.js').derive('party admin', s, 50) }))('test-salt'); // test passcode: 'party admin'
 const fake = fs.readFileSync(path.join(__dirname, 'fake-firebase.js'), 'utf8');
 const qr = `window.qrcode=function(){return{addData(){},make(){},createDataURL(){return 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}}}`;
 const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
@@ -17,6 +18,7 @@ const check = (ok, m) => { if (!ok) fail(m); else console.log('ok -', m); };
     const u = r.request().url();
     if (u.includes('firebase-app-compat')) return r.fulfill({ body: fake, contentType: 'text/javascript' });
     if (u.includes('firebase-database-compat')) return r.fulfill({ body: '', contentType: 'text/javascript' });
+    if (u.endsWith('/admin-config.js')) return r.fulfill({ body: 'window.HOB_ADMIN=' + JSON.stringify(ADMIN) + ';', contentType: 'text/javascript' });
     if (u.includes('qrcode')) return r.fulfill({ body: qr, contentType: 'text/javascript' });
     const m = u.match(/^http:\/\/app\.test\/([^?]*)/);
     if (m) {
@@ -31,8 +33,26 @@ const check = (ok, m) => { if (!ok) fail(m); else console.log('ok -', m); };
 
   const land = await ctx.newPage(); watch(land, 'landing');
   await land.goto('http://app.test/index.html');
-  const href = await land.getAttribute('#landing a[href^="narrator.html"]', 'href');
-  check(href === 'narrator.html', 'start page has a Setup link to the narrator');
+  await land.waitForSelector('#adm-open:not([hidden])');
+  check(await land.isHidden('#landing a[href^="narrator.html"]') && await land.isHidden('details.del-old'), 'a visitor sees no Setup and no Delete an old room');
+  await land.click('#adm-open'); await land.fill('#adm-pass', 'wrong one'); await land.click('#adm-go');
+  await land.waitForFunction(() => /not the admin passcode/.test(document.querySelector('#adm-msg').textContent));
+  check(await land.isHidden('#landing a[href^="narrator.html"]'), 'a wrong admin passcode unlocks nothing');
+  await land.fill('#adm-pass', 'party admin'); await land.press('#adm-pass', 'Enter');
+  await land.waitForSelector('#landing a[href^="narrator.html"]:visible');
+  check(await land.getAttribute('#landing a[href^="narrator.html"]', 'href') === 'narrator.html' && await land.isVisible('details.del-old') && await land.isHidden('#adm-open'), 'the admin passcode shows Setup (narrator link) and Delete an old room');
+  await land.reload(); await land.waitForSelector('#landing:not([hidden])');
+  check(await land.isVisible('#landing a[href^="narrator.html"]'), 'the unlock is remembered on this device');
+  const narr = await ctx.newPage(); watch(narr, 'narrator');
+  await narr.goto('http://app.test/narrator.html'); await narr.waitForSelector('.nl');
+  check(!(await narr.$('#adm-card')), 'the narrator page opens once unlocked');
+  await land.click('#adm-lock');
+  check(await land.isHidden('#landing a[href^="narrator.html"]') && await land.isVisible('#adm-open'), 'Lock hides the admin tools again');
+  await narr.reload(); await narr.waitForSelector('#adm-card');
+  check(await narr.isHidden('#games') && !(await narr.$('.nl')), 'the narrator page asks for the admin passcode when locked');
+  await narr.fill('#adm-pass', 'party admin'); await narr.click('#adm-go'); await narr.waitForSelector('.nl');
+  check(true, 'the narrator page unlocks with the admin passcode');
+  await narr.close();
 
   const host = await ctx.newPage(); watch(host, 'host');
   await host.goto('http://app.test/index.html?room=TEST&host=1');

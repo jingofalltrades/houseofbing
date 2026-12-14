@@ -501,6 +501,7 @@
       return db.doc('players/' + id).update({ expected: null, joinedAt: now() }).then(function () {
         try { localStorage.setItem('mp-id', id); localStorage.setItem('mp-name', d.name || ''); sessionStorage.removeItem('hob-me-' + ROOM); } catch (e) { }
         location.reload();
+        return true;
       });
     }).catch(function () { flash('Could not join. Check your connection and try again.'); });
   }
@@ -573,12 +574,18 @@
     SCREENS.forEach(function (s) { $('#pv-' + s).hidden = s !== w; });
     $('#game-player').hidden = w !== 'game';
   }
+  // Join screen. Guests on the list pick their own player card (photo, name underneath); typing a
+  // name is the quiet fallback for people not on the list, folded behind "Not on the list?".
+  // With nobody on the list, the name field is the whole screen and its button is the main one.
+  var joinOpen = false;
   function renderJoin() {
     var el = $('#pv-join');
     if (!el.dataset.built) {
       el.dataset.built = '1';
-      el.innerHTML = '<div id="join-roster"></div><div class="card"><h2 id="join-h">Take a seat</h2><p>Pick the name the group will see on the scoreboard.</p><label for="nm">Your name</label><input id="nm" type="text" maxlength="20" value="' + esc(myName) + '" autocomplete="off">' +
-        '<div style="margin-top:12px"><button class="btn block" id="joinbtn">Join the night</button></div></div>';
+      el.innerHTML = '<div id="join-roster"></div>' +
+        '<button type="button" class="join-more" id="join-more" aria-expanded="false" aria-controls="join-form" hidden>Not on the list? <u>Add your name</u></button>' +
+        '<div class="card" id="join-form"><h2 id="join-h">Take a seat</h2><p id="join-p">Pick the name the group will see on the scoreboard.</p><label for="nm">Your name</label>' +
+        '<div class="join-row"><input id="nm" type="text" maxlength="20" value="' + esc(myName) + '" autocomplete="off" autocapitalize="words"><button class="btn" id="joinbtn">Join the night</button></div></div>';
       var go = function () {
         var v = ($('#nm').value.trim() || 'Guest').slice(0, 20);
         try { localStorage.setItem('mp-name', v); } catch (e) { }
@@ -587,13 +594,36 @@
       };
       $('#joinbtn').onclick = go;
       $('#nm').onkeydown = function (e) { if (e.key === 'Enter') go(); };
-      $('#join-roster').addEventListener('click', function (e) { var b = e.target.closest('[data-claim]'); if (b) { b.disabled = true; claimGuest(b.dataset.claim); } });
+      $('#join-more').onclick = function () {
+        joinOpen = !joinOpen; renderJoin();
+        if (joinOpen) { try { $('#nm').focus(); $('#join-form').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { } }
+      };
+      $('#join-roster').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-claim]'), grid = $('#join-roster .claim');
+        if (!b || b.disabled || (grid && grid.classList.contains('busy'))) return;
+        b.disabled = true; b.classList.add('picked'); if (grid) grid.classList.add('busy');
+        Promise.resolve(claimGuest(b.dataset.claim)).then(function (ok) {
+          if (ok) return;
+          b.disabled = false; b.classList.remove('picked'); if (grid) grid.classList.remove('busy');
+        });
+      });
     }
     var list = ROSTER.slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
-    var html = list.length ? '<div class="card"><h2>Find your name</h2><p>Tap your name to join. Your photo goes up on the TV.</p><div class="claim">' +
-      list.map(function (p) { return '<button class="btn ghost" data-claim="' + esc(p.id) + '">' + face(p) + esc(p.name) + '</button>'; }).join('') + '</div></div>' : '';
+    var html = list.length ? '<div class="card join-cards"><h2>Find your name</h2><p>Tap your card to join. Your photo goes up on the TV.</p><div class="claim">' +
+      list.map(function (p) {
+        return '<button type="button" class="pcard" data-claim="' + esc(p.id) + '" aria-label="Join as ' + esc(p.name) + '">' +
+          '<span class="pc-pic">' + face(p, 'tile') + '<span class="pc-go">Joining</span></span><span class="pc-nm">' + esc(p.name) + '</span></button>';
+      }).join('') + '</div></div>' : '';
     if ($('#join-roster').dataset.html !== html) { $('#join-roster').innerHTML = html; $('#join-roster').dataset.html = html; }
-    $('#join-h').textContent = list.length ? 'Not on the list?' : 'Take a seat';
+    var quiet = !!list.length, open = !quiet || joinOpen;
+    $('#join-more').hidden = !quiet;
+    $('#join-more').setAttribute('aria-expanded', String(quiet && joinOpen));
+    $('#join-form').hidden = !open;
+    $('#join-form').classList.toggle('quiet', quiet);
+    $('#joinbtn').className = quiet ? 'btn ghost' : 'btn block';
+    $('#joinbtn').textContent = quiet ? 'Join' : 'Join the night';
+    $('#join-h').textContent = quiet ? 'Add your name' : 'Take a seat';
+    $('#join-p').textContent = quiet ? 'Only if your card is not above. This is the name the group sees on the scoreboard.' : 'Pick the name the group will see on the scoreboard.';
   }
   function renderPlayer() {
     var me = PL.find(function (p) { return p.id === myId; });
@@ -624,8 +654,8 @@
     } else if (which === 'story') {
       $('#pv-story').innerHTML = '<div class="card story"><div class="h3" style="margin-top:0">Interlude</div><h2>' + esc(it.title) + '</h2><p class="pre">' + esc(it.text || '') + '</p></div>';
     } else if (which === 'end') {
-      $('#pv-end').innerHTML = '<div class="card"><h2>Final standings</h2><p>' + CURRENCY + ' earned across the night.</p>' + standingsHTML(null, 0, myId) +
-        (myId && PL.some(function (p) { return p.id === myId; }) && window.HOBExport ? '<div class="row" style="margin-top:12px"><button class="btn" data-ex="card" data-id="' + esc(myId) + '">Save my player card</button></div>' : '') + '</div>';
+      $('#pv-end').innerHTML = guestKeepsakesHTML() + '<div class="card"><h2>Final standings</h2><p>' + CURRENCY + ' earned across the night.</p>' + standingsHTML(null, 0, myId) +
+        '</div>';
     }
     showScreen(which);
   }
@@ -654,7 +684,7 @@
         var ls = introLines(it);
         btns += '<details class="nar-lines"' + (narOpen ? ' open' : '') + '><summary>Intro lines · play from any line</summary><ol>' + ls.map(function (L, i) {
           return '<li><button class="btn ghost sm" data-act="intro-from" data-i="' + i + '" aria-label="Play from line ' + (i + 1) + '">▶</button><span>' + esc(L.text) + '</span></li>';
-        }).join('') + '</ol><p class="hint">The TV plays the intro. Recordings, voice and a preview of every line: <a href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">narrator page</a>.</p></details>';
+        }).join('') + '</ol><p class="hint">The TV plays the intro. Recordings, voice and a preview of every line (admin passcode): <a href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">narrator page</a>.</p></details>';
       } else if (it && it.type === 'game' && NS.phase === 'running') {
         status = esc(it.title) + ' · in progress';
         btns = '<button class="btn ghost" data-act="end-game">End this game now</button><button class="btn ghost" data-act="next">Skip. ' + nextLabel + '</button>';
@@ -680,6 +710,14 @@
     if (!window.HOBExport) return '';
     return '<div style="flex-basis:100%"><div class="h3">Keepsakes</div><p class="hint" style="margin:0 0 8px">Save the final standings and a player card for each guest as images or a PDF, or print them. On an iPhone or iPad, Save image goes to Photos. Single cards are on the Players tab.</p></div>' +
       '<button class="btn" data-ex="standings">Final standings</button><button class="btn" data-ex="cards">All player cards</button>';
+  }
+  // Guest phone at the end of the night: their own card (three styles, picked on the sheet) and the shared poster.
+  function guestKeepsakesHTML() {
+    if (!window.HOBExport) return '';
+    var mine = myId && PL.some(function (p) { return p.id === myId; });
+    return '<div class="card keep"><h2>Keepsakes</h2><p class="hint" style="margin:0 0 10px">Save your player card (with or without your rank) or just your photo, and the final standings as an image or a PDF.</p><div class="row">' +
+      (mine ? '<button class="btn" data-ex="card" data-id="' + esc(myId) + '">My player card</button>' : '') +
+      '<button class="btn' + (mine ? ' ghost' : '') + '" data-ex="standings">Final standings</button></div></div>';
   }
   function exportData() {
     return { rows: BOARD.standings(PL, SC, {}), photo: function (id) { var ph = PH[id]; return ph && ph.url; }, room: ROOM, currency: CURRENCY };
@@ -1063,6 +1101,56 @@
     $('#my-rooms').addEventListener('click', onMyRoomsClick);
     if (window.HOBRooms) HOBRooms.onChange(function () { renderMyRooms(); }); else $('#my-rooms-card').hidden = true;
     renderMyRooms();
+    // delete an old room: room code + host code, then a second press after seeing what is in it
+    var drCode = '', drStep = function (on) { $('#dr-go').hidden = !on; $('#dr-cancel').hidden = !on; $('#dr-check').hidden = on; $('#dr-code').disabled = on; $('#dr-pin').disabled = on; if (!on) drCode = ''; };
+    var drCheck = function () {
+      if (!(window.HOBAdmin && HOBAdmin.unlocked())) return;
+      var c = $('#dr-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), pin = cleanPin($('#dr-pin').value), m = $('#dr-msg');
+      if (!c) { m.textContent = 'Enter the room code.'; return; }
+      $('#dr-check').disabled = true; m.textContent = 'Checking…';
+      fb.roomSummary(c).then(function (r) {
+        $('#dr-check').disabled = false;
+        if (!r) { m.textContent = 'No room ' + c + '. Check the room code.'; return; }
+        if (r.pin && cleanPin(r.pin) !== pin) { m.textContent = pin ? 'That host code does not match room ' + c + '.' : 'Enter the host code for room ' + c + '.'; return; }
+        var pl = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
+        m.textContent = 'Room ' + c + ': ' + pl(r.guests, 'guest') + (r.bots ? ', ' + pl(r.bots, 'bot') : '') + ', ' + pl(r.photos, 'photo') + ', ' + pl(r.games, 'game') + ' played' + (r.pin ? '' : ', no host code') + '. Delete all of it? This cannot be undone.';
+        drCode = c; $('#dr-go').textContent = 'Delete room ' + c + ' forever'; drStep(true);
+      }, function () { $('#dr-check').disabled = false; m.textContent = 'Could not reach the game. Try again.'; });
+    };
+    $('#dr-check').onclick = drCheck;
+    $('#dr-pin').onkeydown = function (e) { if (e.key === 'Enter') drCheck(); };
+    $('#dr-cancel').onclick = function () { drStep(false); $('#dr-msg').textContent = ''; };
+    $('#dr-go').onclick = function () {
+      var c = drCode; if (!c || !(window.HOBAdmin && HOBAdmin.unlocked())) return;
+      $('#dr-go').disabled = true; $('#dr-msg').textContent = 'Deleting…';
+      fb.deleteRoom(c).then(function () {
+        try { localStorage.removeItem('mp-host-' + c); } catch (e) { }
+        if (window.HOBRooms) HOBRooms.forget(c);
+        $('#dr-go').disabled = false; drStep(false); $('#dr-code').value = ''; $('#dr-pin').value = '';
+        $('#dr-msg').textContent = 'Room ' + c + ' is deleted.';
+      }, function (e) { $('#dr-go').disabled = false; $('#dr-msg').textContent = 'Could not delete: ' + ((e && (e.message || e.code)) || e); });
+    };
+    // site-wide admin passcode (core/admin.js): shows Setup and Delete an old room on this device
+    var AD = window.HOBAdmin, adShow = function () {
+      var on = !!(AD && AD.unlocked());
+      document.querySelectorAll('#landing .admin-only').forEach(function (e) { e.hidden = !on; });
+      $('#adm-open').hidden = on; if (on) $('#adm-card').hidden = true;
+    };
+    var adGo = function () {
+      var m = $('#adm-msg');
+      if (!AD || !AD.configured()) { m.textContent = 'No admin passcode is set for this site yet. Set one with node tools/admin-hash.js.'; return; }
+      $('#adm-go').disabled = true; m.textContent = 'Checking…';
+      AD.unlock($('#adm-pass').value).then(function (ok) {
+        $('#adm-go').disabled = false;
+        if (!ok) { m.textContent = 'That is not the admin passcode.'; return; }
+        $('#adm-pass').value = ''; m.textContent = ''; adShow();
+      });
+    };
+    $('#adm-open').onclick = function () { $('#adm-card').hidden = !$('#adm-card').hidden; if (!$('#adm-card').hidden) $('#adm-pass').focus(); };
+    $('#adm-go').onclick = adGo;
+    $('#adm-pass').onkeydown = function (e) { if (e.key === 'Enter') adGo(); };
+    $('#adm-lock').onclick = function () { if (AD) AD.lock(); drStep(false); $('#dr-msg').textContent = ''; adShow(); };
+    adShow();
     $('#hj-btn').onclick = hostOld;
     $('#hj-pin').onkeydown = function (e) { if (e.key === 'Enter') hostOld(); };
     var join = function () { var c = $('#join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); if (c) location.href = '?room=' + c; };

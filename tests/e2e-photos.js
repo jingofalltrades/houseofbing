@@ -59,6 +59,12 @@ const imgs = (pg, sel) => pg.$$eval(sel, els => els.filter(e => /^data:image\/jp
   await ph.click('#tabs [data-tab=play]');
   await ph.waitForSelector('[data-claim]');
   if ((await imgs(ph, '[data-claim] img')) !== 2) fail('claim buttons show no photos');
+  // player cards: tall (about 2:3) with the name underneath; typing a name stays folded away
+  const box = await ph.locator('[data-claim]').first().boundingBox();
+  if (!box || box.height / box.width < 1.4 || box.height / box.width > 1.8) fail('claim card not portrait: ' + JSON.stringify(box));
+  if (await ph.isVisible('#nm')) fail('name field shown while there are cards to pick');
+  await ph.click('#join-more');
+  if (!(await ph.isVisible('#nm'))) fail('Not on the list? did not open the name field');
   await ph.click('[data-claim]:has-text("Ana")');
   await ph.waitForLoadState('load'); await ph.click('#tabs [data-tab=play]');
   await ph.waitForSelector('.me-who');

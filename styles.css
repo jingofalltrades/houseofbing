@@ -806,11 +806,15 @@ details.nar-lines li .btn{flex:none}
 .ex-imgs{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;width:100%;max-width:900px}
 .ex-imgs img{display:block;height:auto;max-width:100%;-webkit-touch-callout:default;box-shadow:0 10px 30px rgba(0,0,0,.45)}
 .ex-standings .ex-imgs img{width:min(100%,640px)}
-.ex-card .ex-imgs img{width:auto;max-width:min(100%,420px);max-height:calc(100vh - 250px);max-height:calc(100dvh - 250px)}
+.ex-card .ex-imgs img{width:auto;max-width:min(100%,420px);max-height:calc(100vh - 300px);max-height:calc(100dvh - 300px)}
 .ex-cards .ex-imgs img{width:calc(50% - 7px);max-width:260px}
 .ex-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;position:sticky;bottom:0;padding:10px;background:rgba(15,25,35,.92);width:100%;max-width:900px}
 .ex-acts .btn{flex:1 1 140px}
 .ex-hint{max-width:640px;text-align:center;margin:0}
+.ex-pick{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;width:100%;max-width:900px}
+.ex-pick .btn{flex:1 1 0;min-width:0;white-space:nowrap}
+.ex-s-photo .ex-imgs img{border-radius:0}
+.keep .row .btn{flex:1 1 150px}
 @media print{
   html.ex-printing body{background:#fff;padding:0}
   html.ex-printing #app{display:none!important}
@@ -820,6 +824,8 @@ details.nar-lines li .btn{flex:none}
   html.ex-printing .ex-imgs img{box-shadow:none}
   html.ex-printing .ex-standings .ex-imgs img{width:auto;max-width:100%;max-height:100vh;margin:0 auto}
   html.ex-printing .ex-card .ex-imgs img,html.ex-printing .ex-cards .ex-imgs img{display:inline-block;width:2.5in;height:3.5in;max-width:none;margin:0;vertical-align:top;break-inside:avoid}
+  html.ex-printing .ex-pick{display:none!important}
+  html.ex-printing .ex-s-photo .ex-imgs img{width:3in;height:4in}
   @page{margin:.4in}
 }
 

@@ -2,7 +2,9 @@
    VCT look, saved as JPEG or PDF, shared to Photos on iPhone and iPad, or printed.
    Everything renders in the browser. Guest photos are data URLs (rooms/CODE/photos/{id}), so the
    canvas is never tainted; guests without a photo get their drawn portrait (core/portrait.js).
-   HOBExport.open('standings' | 'card' | 'cards', data, id) shows the preview sheet with the buttons.
+   HOBExport.open('standings' | 'card' | 'cards', data, id, opts) shows the preview sheet with the buttons.
+   A single card comes in three styles (opts.style, picked on the sheet): 'full' (rank of N, tickets,
+   top games), 'framed' (the card frame and name, no standing) and 'photo' (the plain 3:4 portrait).
    data: { rows (HOBBoard.standings), photo: function (id) -> url, room, currency }.
    Pure parts (pdfBytes, cardSheet, posterLayout, fileName) are covered by tests/export.test.js. */
 (function () {
@@ -15,10 +17,22 @@
   function ord(n) { var t = n % 100, u = n % 10; return t > 10 && t < 14 ? 'th' : u === 1 ? 'st' : u === 2 ? 'nd' : u === 3 ? 'rd' : 'th'; }
   function slug(s) { return String(s || 'guest').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'guest'; }
   function pad(n) { return (n < 10 ? '0' : '') + n; }
-  function fileName(kind, row, ext) {
+  var STYLES = [{ key: 'full', label: 'With rank' }, { key: 'framed', label: 'No rank' }, { key: 'photo', label: 'Photo only' }];
+  function styleOf(s) { return s === 'framed' || s === 'photo' ? s : 'full'; }
+  function fileName(kind, row, ext, style) {
     if (kind === 'standings') return 'house-of-bing-final-standings.' + ext;
     if (kind === 'cards') return 'house-of-bing-player-cards.' + ext;
+    style = styleOf(style);
+    if (style === 'photo') return 'house-of-bing-photo-' + slug(row.name) + '.' + ext;
+    if (style === 'framed') return 'house-of-bing-card-' + slug(row.name) + '.' + ext;
     return 'house-of-bing-card-' + pad(row.rank) + '-' + slug(row.name) + '.' + ext;
+  }
+  // PDF page for one image: trading card size for cards (2.5 x 3.5 in), 3 x 4 in for a photo,
+  // US Letter width for the poster.
+  function singlePage(kind, style, w, h) {
+    var photo = kind !== 'standings' && styleOf(style) === 'photo';
+    var pw = kind === 'standings' ? 612 : photo ? 216 : 180, ph = kind === 'standings' ? 612 * h / w : photo ? 288 : 252;
+    return [{ w: pw, h: ph, images: [{ img: 0, x: 0, y: 0, w: pw, h: ph }] }];
   }
 
   /* Poster geometry for n ranked rows: the top three on a podium, everyone else in a list
@@ -157,10 +171,24 @@
   }
   function canvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
-  // One guest's card. n: how many guests were ranked.
-  function drawCard(row, n, data, noDrawings) {
+  // The plain portrait: the booth photo as taken (3:4), or the drawn portrait on its panel.
+  function drawPhoto(row, data, noDrawings) {
+    return portraitOf(data, row, noDrawings).then(function (p) {
+      var w = 900, h = 1200;
+      if (p && p.photo) { w = p.img.naturalWidth || p.img.width || w; h = p.img.naturalHeight || p.img.height || h; }
+      var c = canvas(w, h), g = c.getContext('2d');
+      if (p && p.photo) g.drawImage(p.img, 0, 0, w, h); else drawPortrait(g, p, 0, 0, w, h);
+      return c;
+    });
+  }
+
+  // One guest's card. n: how many guests were ranked. style: 'full' (default) or 'framed' (no standing).
+  function drawCard(row, n, data, noDrawings, style) {
+    if (styleOf(style) === 'photo') return drawPhoto(row, data, noDrawings);
+    var framed = styleOf(style) === 'framed';
     return Promise.all([loadFonts(), portraitOf(data, row, noDrawings)]).then(function (r) {
       var p = r[1], W = CARD_W, H = CARD_H, c = canvas(W, H), g = c.getContext('2d'), cut = 70, cur = (data.currency || 'tickets').toUpperCase();
+      if (framed) return frameOnly(g, p, row, W, H, cut, c);
       g.fillStyle = INK; g.fillRect(0, 0, W, H);
       g.save(); cutPath(g, 0, 0, W, H, cut); g.clip();
       g.fillStyle = PANEL; g.fillRect(0, 0, W, H); stripes(g, W, H, 0.025);
@@ -216,6 +244,29 @@
       g.save(); g.fillStyle = RED; g.beginPath(); g.moveTo(W - 120, H - 30); g.lineTo(W - 92, H - 30); g.lineTo(W - 60, H - 88); g.lineTo(W - 88, H - 88); g.closePath(); g.fill(); g.restore();
       return c;
     });
+  }
+
+  // The card frame with the guest's name and the night, without rank, tickets or games.
+  function frameOnly(g, p, row, W, H, cut, c) {
+    g.fillStyle = INK; g.fillRect(0, 0, W, H);
+    g.save(); cutPath(g, 0, 0, W, H, cut); g.clip();
+    g.fillStyle = PANEL; g.fillRect(0, 0, W, H); stripes(g, W, H, 0.025);
+    var ph = 1200; drawPortrait(g, p, 0, 0, W, ph);
+    var fade = g.createLinearGradient(0, ph - 460, 0, ph); fade.addColorStop(0, 'rgba(26,37,48,0)'); fade.addColorStop(1, 'rgba(26,37,48,1)');
+    g.fillStyle = fade; g.fillRect(0, ph - 460, W, 461);
+    var top = g.createLinearGradient(0, 0, 0, 220); top.addColorStop(0, 'rgba(15,25,35,.75)'); top.addColorStop(1, 'rgba(15,25,35,0)');
+    g.fillStyle = top; g.fillRect(0, 0, W, 220);
+    g.fillStyle = RED; g.fillRect(56, 62, 10, 74);
+    font(g, 700, 34, COND); g.fillStyle = PAPER; g.textBaseline = 'alphabetic'; spaced(g, 'THE HOUSE OF BING', 86, 96, 5);
+    font(g, 600, 28, COND); g.fillStyle = 'rgba(236,232,225,.7)'; spaced(g, dateLine().toUpperCase(), 86, 132, 3);
+    g.textAlign = 'left'; g.fillStyle = PAPER;
+    g.fillText(fit(g, String(row.name || 'Guest').toUpperCase(), W - 120, 160, 70, '', DISPLAY), 60, 1220);
+    g.fillStyle = RED; g.fillRect(60, 1254, 140, 10); g.fillStyle = 'rgba(236,232,225,.18)'; g.fillRect(210, 1258, W - 270, 2);
+    font(g, 600, 28, COND); g.fillStyle = MUTED; spaced(g, 'PLAYER', 60, 1316, 6);
+    g.restore();
+    g.save(); cutPath(g, 6, 6, W - 12, H - 12, cut - 4); g.strokeStyle = 'rgba(255,70,85,.9)'; g.lineWidth = 6; g.stroke(); g.restore();
+    g.save(); g.fillStyle = RED; g.beginPath(); g.moveTo(W - 120, H - 30); g.lineTo(W - 92, H - 30); g.lineTo(W - 60, H - 88); g.lineTo(W - 88, H - 88); g.closePath(); g.fill(); g.restore();
+    return c;
   }
 
   // The final standings poster.
@@ -320,23 +371,28 @@
     URLS.forEach(function (u) { URL.revokeObjectURL(u); }); URLS = [];
   }
 
-  /* kind: 'standings' | 'card' | 'cards'. id: the guest for 'card'. */
-  function open(kind, data, id) {
+  /* kind: 'standings' | 'card' | 'cards'. id: the guest for 'card'. opts.style: the card style. */
+  function open(kind, data, id, opts) {
     close();
+    var style = styleOf(opts && opts.style);
     var rows = data.rows || [], n = rows.length, list = kind === 'standings' ? null : kind === 'card' ? rows.filter(function (r) { return r.id === id; }) : rows.slice();
     if (list && !list.length) return Promise.resolve(null);
-    var title = kind === 'standings' ? 'Final standings' : kind === 'card' ? list[0].name + '\'s card' : 'All player cards';
-    SHEET = document.createElement('div'); SHEET.id = 'export'; SHEET.className = 'ex-sheet ex-' + kind; SHEET.setAttribute('role', 'dialog'); SHEET.setAttribute('aria-label', title);
-    SHEET.innerHTML = '<div class="ex-bar"><div class="ex-title">' + esc(title) + '</div><button class="btn ghost sm" data-x="close">Close</button></div>' +
+    var title = kind === 'standings' ? 'Final standings' : kind === 'card' ? list[0].name + (style === 'photo' ? '\'s photo' : '\'s card') : 'All player cards';
+    var picker = kind === 'card' ? '<div class="ex-pick" role="group" aria-label="Style">' + STYLES.map(function (s) {
+      return '<button class="btn sm' + (s.key === style ? '' : ' ghost') + '" data-x="style" data-style="' + s.key + '" aria-pressed="' + (s.key === style) + '">' + esc(s.label) + '</button>';
+    }).join('') + '</div>' : '';
+    SHEET = document.createElement('div'); SHEET.id = 'export'; SHEET.className = 'ex-sheet ex-' + kind + (kind === 'card' ? ' ex-s-' + style : ''); SHEET.setAttribute('role', 'dialog'); SHEET.setAttribute('aria-label', title);
+    SHEET.innerHTML = '<div class="ex-bar"><div class="ex-title">' + esc(title) + '</div><button class="btn ghost sm" data-x="close">Close</button></div>' + picker +
       '<div class="ex-status">Drawing' + (list && list.length > 1 ? ' ' + list.length + ' cards' : '') + '…</div><div class="ex-imgs"></div>' +
       '<div class="ex-acts" hidden><button class="btn" data-x="jpg">' + (list && list.length > 1 ? 'Save images' : 'Save image') + '</button><button class="btn ghost" data-x="pdf">Save PDF</button><button class="btn ghost" data-x="print">Print</button></div>' +
       '<p class="hint ex-hint" hidden></p>';
     document.body.appendChild(SHEET);
-    var sheet = SHEET, out = { kind: kind, jpgs: [], pdf: null };
+    var sheet = SHEET, out = { kind: kind, style: kind === 'card' ? style : null, jpgs: [], pdf: null };
     sheet.addEventListener('click', function (e) {
       var b = e.target.closest('[data-x]'); if (!b) return;
       var x = b.dataset.x;
       if (x === 'close') close();
+      else if (x === 'style') { if (b.dataset.style !== style) open(kind, data, id, { style: b.dataset.style }); }
       else if (x === 'jpg') save(out.jpgs.map(function (j) { return j.file; }), function () { if (out.jpgs.length > 1) hint('If only one image downloaded, allow this site to download several files.'); });
       else if (x === 'pdf') save([out.pdf]);
       else if (x === 'print') { document.documentElement.classList.add('ex-printing'); window.print(); }
@@ -344,7 +400,7 @@
     function hint(t) { var h = sheet.querySelector('.ex-hint'); h.hidden = false; h.textContent = t; }
     // draw one at a time so a phone never holds more than one big canvas
     var jobs = kind === 'standings' ? [{ draw: function (nd) { return drawPoster(rows, data, nd); }, name: fileName('standings', null, 'jpg') }]
-      : list.map(function (r) { return { draw: function (nd) { return drawCard(r, n, data, nd); }, name: fileName('card', r, 'jpg') }; });
+      : list.map(function (r) { return { draw: function (nd) { return drawCard(r, n, data, nd, kind === 'card' ? style : 'full'); }, name: fileName('card', r, 'jpg', kind === 'card' ? style : 'full') }; });
     var chain = Promise.resolve(), imgs = sheet.querySelector('.ex-imgs');
     jobs.forEach(function (j, i) {
       chain = chain.then(function () {
@@ -359,11 +415,10 @@
     });
     return chain.then(function () {
       var pages;
-      if (kind === 'standings') { var j0 = out.jpgs[0]; pages = [{ w: 612, h: 612 * j0.h / j0.w, images: [{ img: 0, x: 0, y: 0, w: 612, h: 612 * j0.h / j0.w }] }]; }
-      else if (kind === 'card') pages = [{ w: 180, h: 252, images: [{ img: 0, x: 0, y: 0, w: 180, h: 252 }] }];
-      else pages = cardSheet(out.jpgs.length);
+      if (kind === 'cards') pages = cardSheet(out.jpgs.length);
+      else pages = singlePage(kind, style, out.jpgs[0].w, out.jpgs[0].h);
       var pdf = pdfBytes(out.jpgs.map(function (j) { return { bytes: j.bytes, w: j.w, h: j.h }; }), pages);
-      out.pdf = new File([pdf], fileName(kind, list && list[0], 'pdf'), { type: 'application/pdf' });
+      out.pdf = new File([pdf], fileName(kind, list && list[0], 'pdf', style), { type: 'application/pdf' });
       sheet.querySelector('.ex-status').hidden = true; sheet.querySelector('.ex-acts').hidden = false;
       hint(touch() ? (canShare([out.jpgs[0].file]) ? 'Save image opens the share sheet: pick Save Image to keep it in Photos. You can also press and hold a picture.' : 'Press and hold a picture to save it to Photos.')
         : kind === 'cards' ? 'The PDF and Print lay the cards out at trading card size, nine to a page.' : 'Save image downloads a JPEG. Save PDF or Print for paper.');
@@ -381,7 +436,7 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && SHEET) close(); });
   }
 
-  var api = { open: open, close: close, pdfBytes: pdfBytes, cardSheet: cardSheet, posterLayout: posterLayout, fileName: fileName, slug: slug, drawCard: drawCard, drawPoster: drawPoster };
+  var api = { open: open, close: close, pdfBytes: pdfBytes, cardSheet: cardSheet, posterLayout: posterLayout, fileName: fileName, singlePage: singlePage, styles: STYLES, slug: slug, drawCard: drawCard, drawPoster: drawPoster };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.HOBExport = api;
 })();

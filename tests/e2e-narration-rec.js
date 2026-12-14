@@ -33,7 +33,7 @@ const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
   const watch = (pg, n) => { pg.on('pageerror', e => errs.push(n + ': ' + e.message)); pg.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(n + ' console: ' + m.text()); }); };
   const np = await ctx.newPage(); watch(np, 'narrator');
   await np.goto('http://localhost/narrator.html');
-  await np.fill('#adm-pass', 'party admin'); await np.click('#adm-go');
+  await np.fill('#adm-pass', 'party admin'); await np.click('[data-adm=go]');
   await np.waitForSelector('.nl [data-rec]');
   const row = (g, i) => `.nl[data-g="${g}"][data-i="${i}"]`;
   const tree = () => np.evaluate(() => window.__fakeTree());

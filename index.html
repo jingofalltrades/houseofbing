@@ -92,15 +92,12 @@
       <div class="row"><button class="btn ghost" id="dr-check">Check room</button><button class="btn" id="dr-go" hidden>Delete forever</button><button class="btn ghost" id="dr-cancel" hidden>Cancel</button></div>
     </details>
     <div class="admin-foot">
-      <p class="hint admin-only" hidden>Admin tools are unlocked on this device. <button class="linkbtn" id="adm-lock">Lock</button></p>
+      <p class="hint admin-only" hidden>Admin tools are unlocked on this device. <button class="linkbtn" id="adm-lock">Lock</button> <button class="linkbtn" id="adm-change">Change passcode</button></p>
       <button class="linkbtn" id="adm-open">Admin</button>
       <div class="card" id="adm-card" hidden>
-        <h2>Admin</h2>
+        <h2 id="adm-title">Admin</h2>
         <p>Site setup for the hosts of the House of Bing. This is not a room's host code.</p>
-        <label for="adm-pass">Admin passcode</label>
-        <input id="adm-pass" type="password" autocomplete="current-password">
-        <p class="hint" id="adm-msg" role="status"></p>
-        <button class="btn block ghost" id="adm-go">Unlock on this device</button>
+        <div id="adm-body"></div>
       </div>
     </div>
   </section>

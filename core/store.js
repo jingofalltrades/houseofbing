@@ -51,7 +51,7 @@
   }
 
   window.storeInit = function (cfg) {
-    firebase.initializeApp(cfg);
+    if (!firebase.apps || !firebase.apps.length) firebase.initializeApp(cfg);
     var rdb = firebase.database();
     if (window.HOBNarrator && window.HOBNarrator.useDb) window.HOBNarrator.useDb(rdb); // in-app narration takes, global (narration/)
     return {

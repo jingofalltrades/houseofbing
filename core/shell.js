@@ -646,7 +646,7 @@
         var ls = introLines(it);
         btns += '<details class="nar-lines"' + (narOpen ? ' open' : '') + '><summary>Intro lines · play from any line</summary><ol>' + ls.map(function (L, i) {
           return '<li><button class="btn ghost sm" data-act="intro-from" data-i="' + i + '" aria-label="Play from line ' + (i + 1) + '">▶</button><span>' + esc(L.text) + '</span></li>';
-        }).join('') + '</ol><p class="hint">The TV plays the intro. Recordings, voice and a preview of every line: <a href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">narrator page</a>.</p></details>';
+        }).join('') + '</ol><p class="hint">The TV plays the intro. Recordings, voice and a preview of every line (admin passcode): <a href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">narrator page</a>.</p></details>';
       } else if (it && it.type === 'game' && NS.phase === 'running') {
         status = esc(it.title) + ' · in progress';
         btns = '<button class="btn ghost" data-act="end-game">End this game now</button><button class="btn ghost" data-act="next">Skip. ' + nextLabel + '</button>';
@@ -965,6 +965,7 @@
     // delete an old room: room code + host code, then a second press after seeing what is in it
     var drCode = '', drStep = function (on) { $('#dr-go').hidden = !on; $('#dr-cancel').hidden = !on; $('#dr-check').hidden = on; $('#dr-code').disabled = on; $('#dr-pin').disabled = on; if (!on) drCode = ''; };
     var drCheck = function () {
+      if (!(window.HOBAdmin && HOBAdmin.unlocked())) return;
       var c = $('#dr-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), pin = cleanPin($('#dr-pin').value), m = $('#dr-msg');
       if (!c) { m.textContent = 'Enter the room code.'; return; }
       $('#dr-check').disabled = true; m.textContent = 'Checking…';
@@ -981,7 +982,7 @@
     $('#dr-pin').onkeydown = function (e) { if (e.key === 'Enter') drCheck(); };
     $('#dr-cancel').onclick = function () { drStep(false); $('#dr-msg').textContent = ''; };
     $('#dr-go').onclick = function () {
-      var c = drCode; if (!c) return;
+      var c = drCode; if (!c || !(window.HOBAdmin && HOBAdmin.unlocked())) return;
       $('#dr-go').disabled = true; $('#dr-msg').textContent = 'Deleting…';
       fb.deleteRoom(c).then(function () {
         try { localStorage.removeItem('mp-host-' + c); } catch (e) { }
@@ -989,6 +990,27 @@
         $('#dr-msg').textContent = 'Room ' + c + ' is deleted.';
       }, function (e) { $('#dr-go').disabled = false; $('#dr-msg').textContent = 'Could not delete: ' + ((e && (e.message || e.code)) || e); });
     };
+    // site-wide admin passcode (core/admin.js): shows Setup and Delete an old room on this device
+    var AD = window.HOBAdmin, adShow = function () {
+      var on = !!(AD && AD.unlocked());
+      document.querySelectorAll('#landing .admin-only').forEach(function (e) { e.hidden = !on; });
+      $('#adm-open').hidden = on; if (on) $('#adm-card').hidden = true;
+    };
+    var adGo = function () {
+      var m = $('#adm-msg');
+      if (!AD || !AD.configured()) { m.textContent = 'No admin passcode is set for this site yet. Set one with node tools/admin-hash.js.'; return; }
+      $('#adm-go').disabled = true; m.textContent = 'Checking…';
+      AD.unlock($('#adm-pass').value).then(function (ok) {
+        $('#adm-go').disabled = false;
+        if (!ok) { m.textContent = 'That is not the admin passcode.'; return; }
+        $('#adm-pass').value = ''; m.textContent = ''; adShow();
+      });
+    };
+    $('#adm-open').onclick = function () { $('#adm-card').hidden = !$('#adm-card').hidden; if (!$('#adm-card').hidden) $('#adm-pass').focus(); };
+    $('#adm-go').onclick = adGo;
+    $('#adm-pass').onkeydown = function (e) { if (e.key === 'Enter') adGo(); };
+    $('#adm-lock').onclick = function () { if (AD) AD.lock(); drStep(false); $('#dr-msg').textContent = ''; adShow(); };
+    adShow();
     $('#hj-btn').onclick = hostOld;
     $('#hj-pin').onkeydown = function (e) { if (e.key === 'Enter') hostOld(); };
     var join = function () { var c = $('#join-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); if (c) location.href = '?room=' + c; };

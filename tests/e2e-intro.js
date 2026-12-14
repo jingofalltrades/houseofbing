@@ -9,6 +9,7 @@ const fs = require('fs'), path = require('path'), os = require('os');
 // TV=WIDTHxHEIGHT runs the TV at another size, e.g. TV=1180x820 for an iPad held sideways
 const tvSize = () => { const m = (process.env.TV || '1600x900').split('x').map(Number); return { width: m[0], height: m[1] }; };
 const ROOT = path.join(__dirname, '..'), OUT = process.env.OUT || os.tmpdir();
+const ADMIN = (s => ({ salt: s, iter: 50, hash: require('../core/admin.js').derive('party admin', s, 50) }))('test-salt'); // test passcode: 'party admin'
 const fake = fs.readFileSync(path.join(__dirname, 'fake-firebase.js'), 'utf8');
 const qr = `window.qrcode=function(){return{addData(){},make(){},createDataURL(){return 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}}}`;
 const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
@@ -27,6 +28,7 @@ function wav(sec) {
     const u = r.request().url();
     if (u.includes('firebase-app-compat')) return r.fulfill({ body: fake, contentType: 'text/javascript' });
     if (u.includes('firebase-database-compat')) return r.fulfill({ body: '', contentType: 'text/javascript' });
+    if (u.endsWith('/admin-config.js')) return r.fulfill({ body: 'window.HOB_ADMIN=' + JSON.stringify(ADMIN) + ';', contentType: 'text/javascript' });
     if (u.includes('qrcode')) return r.fulfill({ body: qr, contentType: 'text/javascript' });
     if (u.endsWith('audio/narration/memory-poker/open.wav')) { if (r.request().method() === 'GET') audioGets++; return r.fulfill({ body: wav(1), contentType: 'audio/wav' }); }
     const m = u.match(/^http:\/\/app\.test\/([^?]*)/);
@@ -135,6 +137,7 @@ function wav(sec) {
   // narrator page: lines, paths, recording found
   const np = await ctx.newPage(); watch(np, 'narrator');
   await np.goto('http://app.test/narrator.html?room=INTR');
+  await np.fill('#adm-pass', 'party admin'); await np.click('#adm-go');
   await np.waitForSelector('.nl .tag.rec');
   const rec = await np.$$eval('.nl', ls => ls.filter(l => l.querySelector('.tag.rec')).map(l => l.querySelector('code').textContent));
   if (rec.length !== 1 || !/memory-poker\/open\.wav/.test(rec[0])) fail('recordings found ' + rec);

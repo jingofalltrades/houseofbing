@@ -4,6 +4,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
+const ADMIN = (s => ({ salt: s, iter: 50, hash: require('../core/admin.js').derive('party admin', s, 50) }))('test-salt'); // test passcode: 'party admin'
 const fake = fs.readFileSync(path.join(__dirname, 'fake-firebase.js'), 'utf8');
 const qr = `window.qrcode=function(){return{addData(){},make(){},createDataURL(){return 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}}}`;
 const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
@@ -16,6 +17,7 @@ const PIC = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
     const u = r.request().url();
     if (u.includes('firebase-app-compat')) return r.fulfill({ body: fake, contentType: 'text/javascript' });
     if (u.includes('firebase-database-compat')) return r.fulfill({ body: '', contentType: 'text/javascript' });
+    if (u.endsWith('/admin-config.js')) return r.fulfill({ body: 'window.HOB_ADMIN=' + JSON.stringify(ADMIN) + ';', contentType: 'text/javascript' });
     if (u.includes('qrcode')) return r.fulfill({ body: qr, contentType: 'text/javascript' });
     const m = u.match(/^http:\/\/app\.test\/([^?]*)/);
     if (m) {
@@ -98,6 +100,9 @@ const PIC = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
   await put(host, 'rooms/OLD1', { host: { pin: '123456' }, players: { a: { name: 'A' }, b: { name: 'Bot', bot: true } }, photos: { a: { url: PIC } }, night: { state: { mode: 'lobby' } } });
   await put(host, 'rooms/OLD2', { players: { a: { name: 'A' } } });
   await put(host, 'rooms/KEEP', { host: { pin: '654321' }, players: { a: { name: 'A' } } });
+  check(await host.isHidden('details.del-old'), 'Delete an old room is hidden until the admin passcode is entered');
+  await host.click('#adm-open'); await host.fill('#adm-pass', 'party admin'); await host.click('#adm-go');
+  await host.waitForSelector('details.del-old:visible');
   await host.click('details.del-old summary');
   await host.fill('#dr-code', 'old1'); await host.fill('#dr-pin', '000000'); await host.click('#dr-check');
   await host.waitForFunction(() => /does not match/.test(document.querySelector('#dr-msg').textContent));

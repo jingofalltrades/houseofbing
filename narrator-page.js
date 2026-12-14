@@ -102,6 +102,24 @@
     }).catch(function () { flash('Could not read room ' + window.ROOM + '. Showing default settings.'); });
   }
 
+  // admin only (site-wide passcode, core/admin.js): everyone else gets the unlock form
+  var AD = window.HOBAdmin;
+  if (!AD || !AD.unlocked()) {
+    document.querySelectorAll('#app > .card, #games').forEach(function (e) { e.hidden = true; });
+    var g = document.createElement('div'); g.className = 'card'; g.id = 'adm-card';
+    g.innerHTML = '<h2>Admin only</h2><p>The narrator setup is for the hosts. Enter the site admin passcode (not a room\'s host code).</p>' +
+      '<label for="adm-pass">Admin passcode</label><input id="adm-pass" type="password" autocomplete="current-password">' +
+      '<p class="hint" id="adm-msg" role="status"></p><button class="btn block" id="adm-go">Unlock on this device</button>' +
+      '<p class="hint"><a href="./">Back to the start page</a></p>';
+    $('#app').appendChild(g); $('#role').textContent = 'locked';
+    var go = function () {
+      if (!AD || !AD.configured()) { $('#adm-msg').textContent = 'No admin passcode is set for this site yet. Set one with node tools/admin-hash.js.'; return; }
+      $('#adm-go').disabled = true; $('#adm-msg').textContent = 'Checking…';
+      AD.unlock($('#adm-pass').value).then(function (ok) { $('#adm-go').disabled = false; if (ok) location.reload(); else $('#adm-msg').textContent = 'That is not the admin passcode.'; });
+    };
+    $('#adm-go').onclick = go; $('#adm-pass').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+    return;
+  }
   showPrefs(); bindPrefs(); bindLines(); render();
   loadRoom().then(function () { render(); checkRecordings(); });
 })();

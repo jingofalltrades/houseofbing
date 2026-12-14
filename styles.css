@@ -29,7 +29,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15p
 .card h3,.h3{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:16px 0 8px}
 .card p{margin:4px 0 10px;color:var(--muted)}
 label{display:block;font:600 12px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
-input[type=text],input[type=number]{width:100%;font:500 16px var(--body);padding:10px 12px;border-radius:0;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=text],input[type=number],input[type=password]{width:100%;font:500 16px var(--body);padding:10px 12px;border-radius:0;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 input:focus-visible,button:focus-visible{outline:3px solid var(--brass);outline-offset:2px}
 .btn{font:700 15px var(--body);padding:12px 18px;border-radius:0;border:0;background:var(--brass);color:var(--brass-ink);cursor:pointer;min-height:44px}
 .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
@@ -409,7 +409,7 @@ html.tvmode body{background:transparent}
 .lab{font:400 24px var(--display);text-transform:uppercase;letter-spacing:.02em}
 .big{font:400 60px/1 var(--display);letter-spacing:.02em}
 .tbar{border-radius:0;height:6px}
-input[type=text],input[type=number],select,.itm textarea{border-radius:0;background:var(--bg);border-color:var(--line)}
+input[type=text],input[type=number],input[type=password],select,.itm textarea{border-radius:0;background:var(--bg);border-color:var(--line)}
 input:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 .btn{font:700 16px var(--mono);letter-spacing:.14em;text-transform:uppercase;border-radius:0;clip-path:var(--cut)}
 .btn:hover:not([disabled]){background:#FF5B68}
@@ -846,3 +846,8 @@ details.nar-lines li .btn{flex:none}
 .del-confirm p{margin:0 0 10px}
 details.del-old summary{cursor:pointer;font:700 15px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 details.del-old[open] summary{margin-bottom:8px;color:var(--ink)}
+/* start page: low-key Admin unlock (site-wide passcode, core/admin.js) */
+.admin-foot{text-align:center;margin-top:6px}
+.admin-foot .card{text-align:left;margin-top:10px}
+.linkbtn{background:none;border:0;padding:4px 6px;font:600 13px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.linkbtn:hover{color:var(--ink)}

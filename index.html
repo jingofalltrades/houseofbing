@@ -72,12 +72,12 @@
       <input id="join-code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="KQTM">
       <div style="margin-top:12px"><button class="btn block" id="join-btn">Join</button></div>
     </div>
-    <div class="card">
+    <div class="card admin-only" hidden>
       <h2>Setup</h2>
       <p>The narrator's intro lines are the same in every room. Hear each line, see which ones have recordings, and set the speech voice for this device. Set the voice on the device that runs the TV.</p>
       <a class="btn block ghost" href="narrator.html">Open the narrator</a>
     </div>
-    <details class="card del-old">
+    <details class="card del-old admin-only" hidden>
       <summary>Delete an old room</summary>
       <p>Permanently delete a room and everything in it: guests, photos, lineup, scores and game data. Needs the room's host code.</p>
       <label for="dr-code">Room code</label>
@@ -87,6 +87,18 @@
       <p class="hint" id="dr-msg" role="status"></p>
       <div class="row"><button class="btn ghost" id="dr-check">Check room</button><button class="btn" id="dr-go" hidden>Delete forever</button><button class="btn ghost" id="dr-cancel" hidden>Cancel</button></div>
     </details>
+    <div class="admin-foot">
+      <p class="hint admin-only" hidden>Admin tools are unlocked on this device. <button class="linkbtn" id="adm-lock">Lock</button></p>
+      <button class="linkbtn" id="adm-open">Admin</button>
+      <div class="card" id="adm-card" hidden>
+        <h2>Admin</h2>
+        <p>Site setup for the hosts of the House of Bing. This is not a room's host code.</p>
+        <label for="adm-pass">Admin passcode</label>
+        <input id="adm-pass" type="password" autocomplete="current-password">
+        <p class="hint" id="adm-msg" role="status"></p>
+        <button class="btn block ghost" id="adm-go">Unlock on this device</button>
+      </div>
+    </div>
   </section>
   <div id="big" hidden><img id="bigqr" alt="QR code to join"><div class="code" id="bigcode"></div><p>Scan to join. Tap anywhere to close.</p></div>
 </div>
@@ -95,6 +107,8 @@
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="firebase-config.js"></script>
+<script src="admin-config.js"></script>
+<script src="core/admin.js"></script>
 <script src="core/store.js"></script>
 <script src="core/portrait.js"></script>
 <script src="core/board.js"></script>

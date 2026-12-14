@@ -14,7 +14,7 @@
   var _dn = Date.now.bind(Date);
   var now = function () { return _dn() + OFFSET; };
   var PL = [], ROSTER = [], PH = {}, PLAN = null, DEFAULT = null, NS = { mode: 'lobby' }, SC = { games: {}, runs: {}, adj: {} }, RV = { on: false, shown: 0 }, RUN = null;
-  var OPEN = new Set(), DEL = null, GONE = false;
+  var OPEN = new Set(), resetArm = 0, DEL = null, GONE = false;
   /* Host access. Each room has a host code (rooms/CODE/host/pin) that opens the host screen on any device.
      Several host screens can be open at once (say a phone and an iPad); one of them, the timer host,
      holds host/lease and is the only one that ends timed phases. Another host screen takes over if it
@@ -290,6 +290,24 @@
     enq(function () { return db.doc('games').delete(); });
     sched();
   }
+  // Before the party: clear scores and game data like resetNight, keep the lineup, settings, guest
+  // list, photos and host code, put every guest-list name back to "not joined" so guests can claim
+  // it on their own phone, and remove test bots and players who joined without being on the list.
+  function partyReset() {
+    resetNight();
+    var all = PL.slice();
+    enq(function () {
+      var p = db.doc('games').delete();
+      all.forEach(function (pl) {
+        p = p.then(function () {
+          if (pl.addedAt && !pl.bot) return db.doc('players/' + pl.id).update({ expected: true, joinedAt: null });
+          return db.doc('players/' + pl.id).delete().then(function () { return pl.bot ? null : db.doc('photos/' + pl.id).delete(); });
+        });
+      });
+      return p;
+    });
+    flash('Ready for the party. Scores are cleared and every guest is back on the list.');
+  }
 
   /* ---------- permanent deletes (Players tab, "Delete data") ----------
      Each asks the host to type the room code first. Nothing here can be undone. */
@@ -542,7 +560,8 @@
     } else if (which === 'story') {
       $('#pv-story').innerHTML = '<div class="card story"><div class="h3" style="margin-top:0">Interlude</div><h2>' + esc(it.title) + '</h2><p class="pre">' + esc(it.text || '') + '</p></div>';
     } else if (which === 'end') {
-      $('#pv-end').innerHTML = '<div class="card"><h2>Final standings</h2><p>' + CURRENCY + ' earned across the night.</p>' + standingsHTML(null, 0, myId) + '</div>';
+      $('#pv-end').innerHTML = '<div class="card"><h2>Final standings</h2><p>' + CURRENCY + ' earned across the night.</p>' + standingsHTML(null, 0, myId) +
+        (myId && PL.some(function (p) { return p.id === myId; }) && window.HOBExport ? '<div class="row" style="margin-top:12px"><button class="btn" data-ex="card" data-id="' + esc(myId) + '">Save my player card</button></div>' : '') + '</div>';
     }
     showScreen(which);
   }
@@ -560,7 +579,7 @@
       btns = '<div style="flex-basis:100%"><div class="h3" style="margin-top:0">Final reveal on the TV</div><p class="hint" style="margin:0 0 8px">' +
         (RV.on ? 'Revealed ' + sh + ' of ' + nP + '. ' + (sh >= nP ? 'Everyone is shown.' : 'Next up: place ' + (nP - sh) + ' from the top.') : 'The TV shows the final standings. Hide them all, then reveal one place at a time from last to first.') + '</p></div>' +
         '<button class="btn" data-act="rv-start">Hide all</button><button class="btn" data-act="rv-next"' + (!RV.on || sh >= nP ? ' disabled' : '') + '>Reveal next</button><button class="btn ghost" data-act="rv-end">Show all</button>' +
-        '<button class="btn ghost" data-act="back-lobby">Back to lobby, keep players</button>';
+        '<button class="btn ghost" data-act="back-lobby">Back to lobby, keep players</button>' + keepsakesHTML();
     } else {
       var nk = nextKey(NS.key), nt = nk ? itemByKey(nk).title : null;
       var nextLabel = nk ? 'Next: ' + esc(nt) : 'End the night';
@@ -590,6 +609,20 @@
       recoveryHTML(it) +
       (its.length ? '<div class="h3">Lineup. Tap Run now to change course.</div><ul class="plist">' + list + '</ul>' : '');
     $('#game-host').hidden = !(RUN && isHost && NS.phase === 'running');
+  }
+
+  /* Keepsakes (core/export.js): the final standings poster and player cards as JPEG, PDF or print. */
+  function keepsakesHTML() {
+    if (!window.HOBExport) return '';
+    return '<div style="flex-basis:100%"><div class="h3">Keepsakes</div><p class="hint" style="margin:0 0 8px">Save the final standings and a player card for each guest as images or a PDF, or print them. On an iPhone or iPad, Save image goes to Photos. Single cards are on the Players tab.</p></div>' +
+      '<button class="btn" data-ex="standings">Final standings</button><button class="btn" data-ex="cards">All player cards</button>';
+  }
+  function exportData() {
+    return { rows: BOARD.standings(PL, SC, {}), photo: function (id) { var ph = PH[id]; return ph && ph.url; }, room: ROOM, currency: CURRENCY };
+  }
+  function onExportClick(e) {
+    var b = e.target.closest('[data-ex]'); if (!b || !window.HOBExport || b.closest('#export')) return;
+    HOBExport.open(b.dataset.ex, exportData(), b.dataset.id);
   }
 
   function fieldHTML(it, f, v) {
@@ -628,11 +661,14 @@
     ul.innerHTML = standingsList(null).map(function (p) {
       return '<li><div class="who-row">' + face(p) + '<div><div class="who">' + esc(p.name) + (p.bot ? '<span class="tag">BOT</span>' : '') + '</div><div class="meta">' + p.pts + ' ' + CURRENCY + '</div></div></div><div class="adj">' +
         [-5, -1, 1, 5].map(function (d) { return '<button class="btn ghost sm" data-act="adj" data-id="' + esc(p.id) + '" data-d="' + d + '" aria-label="' + (d < 0 ? 'Minus ' + (-d) : 'Plus ' + d) + '">' + (d < 0 ? '−' + (-d) : '+' + d) + '</button>'; }).join('') +
+        (window.HOBExport ? '<button class="btn ghost sm" data-ex="card" data-id="' + esc(p.id) + '" aria-label="Player card for ' + esc(p.name) + '">Card</button>' : '') +
         '<button class="btn ghost sm" data-act="rm" data-id="' + esc(p.id) + '" aria-label="Remove player">✕</button></div></li>';
     }).join('') || '<li><span class="hint">Nobody has joined yet. Add test bots to rehearse.</span></li>';
   }
   function buildPlayersTab() {
-    $('#sub-players').innerHTML = '<div class="card"><h2>Players</h2><div class="row" style="margin-bottom:8px"><input id="botn" type="number" min="1" max="20" value="12" style="width:84px" aria-label="Number of test bots"><button class="btn ghost sm" data-act="addbots">Add test bots</button><button class="btn ghost sm" data-act="clearbots">Remove bots</button></div><p class="hint">Bots take part in games so you can rehearse scoring with a full table.</p><ul class="plist" id="pl-list"></ul></div><div class="card danger" id="danger"></div>';
+    $('#sub-players').innerHTML = '<div class="card"><h2>Players</h2><div class="row" style="margin-bottom:8px"><input id="botn" type="number" min="1" max="20" value="12" style="width:84px" aria-label="Number of test bots"><button class="btn ghost sm" data-act="addbots">Add test bots</button><button class="btn ghost sm" data-act="clearbots">Remove bots</button></div><p class="hint">Bots take part in games so you can rehearse scoring with a full table.</p>' +
+      (window.HOBExport ? '<div class="row" style="margin-bottom:8px"><button class="btn ghost sm" data-ex="standings">Standings image or PDF</button><button class="btn ghost sm" data-ex="cards">All player cards</button></div>' : '') + '<ul class="plist" id="pl-list"></ul><div class="row" style="margin-top:14px"><button class="btn ghost sm" data-act="reset-night" id="resetbtn">Reset the night and all scores</button></div></div>' +
+      '<div class="card"><h2>Get ready for the party</h2><p>Use this after a practice run. It keeps the lineup, game settings, questions, guest list, photos and host code. It clears all scores and game progress, puts every guest-list name back to not joined so guests can tap it on their own phone, and removes test bots and anyone who joined without being on the guest list.</p><div class="row"><button class="btn sm" data-act="party-reset" id="partybtn">Get ready for the party</button></div></div><div class="card danger" id="danger"></div>';
     renderDanger();
   }
 
@@ -654,7 +690,6 @@
     var img = ''; try { img = qrDataUrl(6); } catch (e) { }
     $('#sub-invite').innerHTML = '<div class="card"><h2>Invite players</h2><div class="invite"><div class="qr">' + (img ? '<img src="' + img + '" alt="QR code to join">' : '') + '</div><div><div class="h3" style="margin-top:0">Room code</div><div class="code">' + esc(ROOM) + '</div><p class="hint" style="word-break:break-all">' + esc(joinUrl()) + '</p><div class="row"><button class="btn sm" data-act="copy">Copy link</button><button class="btn sm ghost" data-act="present">Show QR on screen</button><a class="btn sm ghost" href="' + esc(tvUrl()) + '" target="_blank" rel="noopener">Open TV screen</a></div></div></div><p class="hint">Open the TV screen link on the computer connected to the TV once. It follows the whole night on its own: the lobby, each game, standings after every round, the overall leaderboard after every game, and the final reveal (run it from the Run tab when the night ends).</p></div>' + hostCard() +
       '<div class="card"><h2>Guest list and photo booth</h2><p>Load the guest list with a default photo each, then take everyone\'s photo as they arrive. Guests on the list tap their name to join.</p><div class="row"><a class="btn sm" href="booth.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the photo booth</a></div></div>' +
-      '<div class="card"><h2>Narrator</h2><p>Every game opens with a narrated intro on the TV. Read and hear each line with tonight\'s settings, pick the voice, and check which lines have recordings.</p><div class="row"><a class="btn sm" href="narrator.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open the narrator</a></div></div>' +
       '<div class="card"><h2>Live leaderboard (optional)</h2><p>The TV screen already shows the standings. This page shows only the live leaderboard, for a second screen.</p><div class="row"><a class="btn sm ghost" href="leaderboard.html?room=' + encodeURIComponent(ROOM) + '" target="_blank" rel="noopener">Open leaderboard only</a></div></div>';
   }
   function copyText(url, ok) {
@@ -700,6 +735,14 @@
     else if (a === 'del-open') { DEL = DEL === b.dataset.what ? null : b.dataset.what; renderDanger(); }
     else if (a === 'del-cancel') { DEL = null; renderDanger(); }
     else if (a === 'del-go') runDelete();
+    else if (a === 'party-reset') {
+      if (_dn() < resetArm) { resetArm = 0; b.textContent = 'Get ready for the party'; partyReset(); }
+      else { resetArm = _dn() + 3500; b.textContent = 'Tap again to confirm'; setTimeout(function () { if (resetArm && _dn() >= resetArm - 100) { resetArm = 0; b.textContent = 'Get ready for the party'; } }, 3600); }
+    }
+    else if (a === 'reset-night') {
+      if (_dn() < resetArm) { resetArm = 0; b.textContent = 'Reset the night and all scores'; resetNight(); }
+      else { resetArm = _dn() + 3500; b.textContent = 'Tap again to confirm'; setTimeout(function () { if (resetArm && _dn() >= resetArm - 100) { resetArm = 0; b.textContent = 'Reset the night and all scores'; } }, 3600); }
+    }
   }
   function onLineupChange(e) {
     var t = e.target;
@@ -934,6 +977,7 @@
     document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
     $('#subtabs').addEventListener('click', function (e) { var b = e.target.closest('[data-sub]'); if (b) { sub = b.dataset.sub; sched(); } });
     $('#big').addEventListener('click', function () { $('#big').hidden = true; });
+    document.addEventListener('click', onExportClick);
     if (isTV) {
       // a keyboard or presentation clicker on the TV steps through the intro on this screen
       document.addEventListener('keydown', function (e) {

@@ -558,6 +558,32 @@ details.nar-lines li .btn{flex:none}
 .nar-list .txt{font-size:16px;line-height:1.4}
 .nar-list .meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
 .nar-list .tag.rec{background:var(--good);color:#0F1923;border-color:var(--good)}
+.tag.warn{background:var(--warn);color:#0F1923;border-color:var(--warn)}
+.nar-list .was{font-size:13px;color:var(--muted);margin-top:4px}
+.nar-list .nl-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.nar-list .nl.recording{background:var(--brass-soft);box-shadow:inset 3px 0 0 var(--brass)}
+.nar-list .lvl{flex:1;min-width:80px;max-width:240px;height:10px;background:var(--felt,#1F2933);position:relative;overflow:hidden}
+.nar-list .lvl i,.tp-meter i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--good) 0 70%,var(--warn) 70% 90%,var(--bad) 90%);transition:width .06s linear}
+.nar-list .t{font:600 13px var(--mono);color:var(--muted)}
+details.nar-files{margin-top:14px}
+details.nar-files summary{cursor:pointer;font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.tp-rec.on{background:var(--bad);animation:tp-pulse 1.1s ease-in-out infinite}
+@keyframes tp-pulse{50%{filter:brightness(1.35)}}
+body.tp-on{overflow:hidden}
+.tp{position:fixed;inset:0;z-index:50;background:var(--bg,#0F1923);display:flex;flex-direction:column;gap:14px;padding:max(16px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));overflow:auto}
+.tp[hidden]{display:none}
+.tp-top{display:flex;align-items:center;gap:12px;font:600 13px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.tp-top .tp-game{flex:1;color:var(--brass)}
+.tp-tags .tag:first-child{margin-left:0}
+.tp-text{flex:1;display:flex;align-items:center;font:500 clamp(26px,5.2vw,58px)/1.25 var(--body);color:var(--ink);max-width:28ch;margin:0 auto;width:100%;text-wrap:balance}
+.tp-after{font-size:15px;color:var(--muted);max-width:60ch;margin:0 auto;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tp-meter{position:relative;height:14px;background:var(--felt,#1F2933);overflow:hidden}
+.tp-status{min-height:1.4em;font:600 14px var(--mono);letter-spacing:.04em;color:var(--good)}
+.tp-status.bad{color:var(--warn)}
+.tp-btns{display:grid;grid-template-columns:auto 1fr 2fr 1fr;gap:10px}
+.tp-btns .btn{min-height:60px;font-size:18px}
+.tp-keys{text-align:center;margin:0}
+@media (max-width:520px){.tp-btns{grid-template-columns:1fr 1fr 1fr}.tp-btns .tp-rec{grid-column:1/-1;grid-row:1}.tp-keys{display:none}}
 /* ---------- guest faces in the app (host, phones, ?tv=1, games) ----------
    HOBPortrait.html(): a booth/default photo, else the drawn portrait. 3:4, square corners. */
 .portrait.mini,.portrait.tile{display:inline-block;flex:none;vertical-align:middle;overflow:hidden;border-radius:0;background:linear-gradient(180deg,#2A3A49,#16212B)}

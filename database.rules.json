@@ -22,6 +22,10 @@
         "proof": { ".validate": "newData.isString()" },
         "$other": { ".validate": false }
       }
+    },
+    "narration": {
+      ".read": true,
+      ".write": true
     }
   }
 }

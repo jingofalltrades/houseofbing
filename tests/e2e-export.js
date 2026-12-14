@@ -141,6 +141,31 @@ async function route(ctx) {
   const shared = await ph.evaluate(() => window.__shared);
   check(Array.isArray(shared) && shared.length === 1 && shared[0] === 'house-of-bing-card-01-ana.jpg:image/jpeg', 'phone: Save image opens the share sheet with the JPEG (' + shared + ')');
   check(/Save Image/.test(await ph.textContent('#export .ex-hint')), 'phone: hint explains saving to Photos');
+  check(await ph.$$eval('#pv-end [data-ex=card]', els => els.length === 1 && els[0].dataset.id === 'pana'), 'phone: the guest sees only their own card');
+  // the three card styles, picked on the sheet
+  const pick = async st => { await ph.click('#export [data-x=style][data-style=' + st + ']'); await ph.waitForSelector('#export.ex-s-' + st + ' .ex-acts:not([hidden])', { timeout: 30000 }); return out(ph); };
+  check(await ph.$$eval('#export [data-x=style]', els => els.map(e => e.dataset.style + ':' + e.getAttribute('aria-pressed')).join()) === 'full:true,framed:false,photo:false', 'phone: card style picker, full card first');
+  o = await pick('framed');
+  check(o.n === 1 && o.w[0] === 1000 && o.h[0] === 1400 && o.names[0] === 'house-of-bing-card-ana.jpg' && o.pdfName === 'house-of-bing-card-ana.pdf', 'phone: card without standing ' + o.names[0]);
+  await ph.screenshot({ path: path.join(OUT, 'phone-framed.png') });
+  fs.writeFileSync(path.join(OUT, 'card-framed.jpg'), Buffer.from(await ph.evaluate(() => Array.from(document.getElementById('export').__out.jpgs[0].bytes))));
+  o = await pick('photo');
+  check(o.n === 1 && o.w[0] === 480 && o.h[0] === 640 && o.names[0] === 'house-of-bing-photo-ana.jpg', 'phone: photo only at the booth size ' + o.w[0] + 'x' + o.h[0]);
+  await ph.screenshot({ path: path.join(OUT, 'phone-photo.png') });
+  await ph.click('#export [data-x=pdf]'); await ph.waitForTimeout(200);
+  check((await ph.evaluate(() => window.__shared))[0] === 'house-of-bing-photo-ana.pdf:application/pdf', 'phone: photo PDF goes to the share sheet');
+  await ph.click('#export [data-x=close]');
+  // the final standings from the phone, as an image and a PDF
+  await ph.click('#pv-end [data-ex=standings]'); await done(ph);
+  o = await out(ph);
+  check(o.n === 1 && o.w[0] === 1200 && !(await ph.$('#export [data-x=style]')), 'phone: final standings poster, no style picker');
+  await ph.screenshot({ path: path.join(OUT, 'phone-standings.png') });
+  await ph.click('#export [data-x=jpg]'); await ph.waitForTimeout(200);
+  check((await ph.evaluate(() => window.__shared))[0] === 'house-of-bing-final-standings.jpg:image/jpeg', 'phone: standings image to the share sheet');
+  await ph.click('#export [data-x=pdf]'); await ph.waitForTimeout(200);
+  check((await ph.evaluate(() => window.__shared))[0] === 'house-of-bing-final-standings.pdf:application/pdf', 'phone: standings PDF to the share sheet');
+  await ph.click('#export [data-x=close]');
+  await ph.screenshot({ path: path.join(OUT, 'phone-end.png'), fullPage: true });
 
   check(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   console.log((failed ? failed + ' failed' : 'all passed') + '. Files in ' + OUT);

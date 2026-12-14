@@ -616,8 +616,8 @@
     } else if (which === 'story') {
       $('#pv-story').innerHTML = '<div class="card story"><div class="h3" style="margin-top:0">Interlude</div><h2>' + esc(it.title) + '</h2><p class="pre">' + esc(it.text || '') + '</p></div>';
     } else if (which === 'end') {
-      $('#pv-end').innerHTML = '<div class="card"><h2>Final standings</h2><p>' + CURRENCY + ' earned across the night.</p>' + standingsHTML(null, 0, myId) +
-        (myId && PL.some(function (p) { return p.id === myId; }) && window.HOBExport ? '<div class="row" style="margin-top:12px"><button class="btn" data-ex="card" data-id="' + esc(myId) + '">Save my player card</button></div>' : '') + '</div>';
+      $('#pv-end').innerHTML = guestKeepsakesHTML() + '<div class="card"><h2>Final standings</h2><p>' + CURRENCY + ' earned across the night.</p>' + standingsHTML(null, 0, myId) +
+        '</div>';
     }
     showScreen(which);
   }
@@ -672,6 +672,14 @@
     if (!window.HOBExport) return '';
     return '<div style="flex-basis:100%"><div class="h3">Keepsakes</div><p class="hint" style="margin:0 0 8px">Save the final standings and a player card for each guest as images or a PDF, or print them. On an iPhone or iPad, Save image goes to Photos. Single cards are on the Players tab.</p></div>' +
       '<button class="btn" data-ex="standings">Final standings</button><button class="btn" data-ex="cards">All player cards</button>';
+  }
+  // Guest phone at the end of the night: their own card (three styles, picked on the sheet) and the shared poster.
+  function guestKeepsakesHTML() {
+    if (!window.HOBExport) return '';
+    var mine = myId && PL.some(function (p) { return p.id === myId; });
+    return '<div class="card keep"><h2>Keepsakes</h2><p class="hint" style="margin:0 0 10px">Save your player card (with or without your rank) or just your photo, and the final standings as an image or a PDF.</p><div class="row">' +
+      (mine ? '<button class="btn" data-ex="card" data-id="' + esc(myId) + '">My player card</button>' : '') +
+      '<button class="btn' + (mine ? ' ghost' : '') + '" data-ex="standings">Final standings</button></div></div>';
   }
   function exportData() {
     return { rows: BOARD.standings(PL, SC, {}), photo: function (id) { var ph = PH[id]; return ph && ph.url; }, room: ROOM, currency: CURRENCY };

@@ -1,6 +1,7 @@
 /* The narrator. Turns narration/scripts.js into lines with the game's current settings,
-   and plays them: a recorded file from audio/narration/<game>/<line>.mp3 when there is one,
-   otherwise the browser's speech voice (pitched low), otherwise text alone on a reading timer.
+   and plays them: a take recorded in the app (narrator.html, saved in the database at narration/,
+   the same for every room) when its words still match the line, else a file from
+   audio/narration/<game>/<line>.mp3, else the browser's speech voice (pitched low), else text alone.
    Exposes window.HOBNarrator. Pure parts (facts, lines, scoring rows) also load in node for tests. */
 (function () {
   'use strict';
@@ -121,8 +122,68 @@
     })();
     return found[k];
   }
-  function preload(game, ls) { ls.forEach(function (L) { findAudio(game, L.id); }); }
   function forget() { found = {}; }
+
+  /* ---------- takes recorded in the app (narrator.html) ----------
+     narration/index/<game>/<line> = {at, text, mime, ms, bytes}: what was said, so a take whose words
+     no longer match the line (a settings number or the script changed) is skipped, not played wrong.
+     narration/clips/<game>/<line> = the audio as a data URL. Global: every room uses the same takes. */
+  var db = null, takes = {}, takesReady = null, takeSubs = [], clipUrls = {};
+  function useDb(rdb) { db = rdb; takesReady = null; }
+  function loadTakes() {
+    if (!db) return Promise.resolve(takes);
+    if (!takesReady) takesReady = new Promise(function (res) {
+      var t = setTimeout(function () { res(takes); }, 6000); // never hold up an intro on a slow network
+      db.ref('narration/index').on('value', function (s) {
+        takes = s.val() || {}; clearTimeout(t); res(takes);
+        takeSubs.forEach(function (f) { try { f(takes); } catch (e) { } });
+      }, function () { clearTimeout(t); res(takes); });
+    });
+    return takesReady;
+  }
+  function takeOf(game, id) { return (takes[game] && takes[game][id]) || null; }
+  function takeMatches(T, L) { return !!T && (!L || L.text == null || T.text === L.text); }
+  function dataToBlobUrl(d) {
+    // FileReader writes the recorder's full type, e.g. data:audio/mp4;codecs=mp4a.40.2;base64,...
+    var m = /^data:([^,]*?)(;base64)?,(.*)$/.exec(d || ''); if (!m) return null;
+    var bin = m[2] ? atob(m[3]) : decodeURIComponent(m[3]), b = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
+    return URL.createObjectURL(new Blob([b], { type: m[1].split(';')[0] || 'audio/mp4' }));
+  }
+  // object URL of a saved take, fetched once per version (at)
+  function takeUrl(game, id) {
+    var T = takeOf(game, id); if (!T || !db) return Promise.resolve(null);
+    var k = game + '/' + id + '@' + T.at;
+    if (!clipUrls[k]) clipUrls[k] = db.ref('narration/clips/' + game + '/' + id).once('value').then(function (s) {
+      return dataToBlobUrl(s.val());
+    }).catch(function () { delete clipUrls[k]; return null; });
+    return clipUrls[k];
+  }
+  /* Where a line's sound comes from: {kind:'take'|'file', url} or null. */
+  function sourceFor(game, L) {
+    return loadTakes().then(function () {
+      if (takeMatches(takeOf(game, L.id), L)) return takeUrl(game, L.id).then(function (u) { return u ? { kind: 'take', url: u } : null; });
+      return null;
+    }).then(function (src) {
+      return src || findAudio(game, L.id).then(function (u) { return u ? { kind: 'file', url: u } : null; });
+    });
+  }
+  function preload(game, ls) { loadTakes().then(function () { ls.forEach(function (L) { sourceFor(game, L); }); }); }
+  function readBlob(blob) { return new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = rej; r.readAsDataURL(blob); }); }
+  function saveTake(game, L, blob, ms) {
+    if (!db) return Promise.reject(new Error('no database'));
+    return readBlob(blob).then(function (d) {
+      var up = {}, mime = String(blob.type || '').split(';')[0] || 'audio/mp4';
+      up['clips/' + game + '/' + L.id] = d;
+      up['index/' + game + '/' + L.id] = { at: Date.now(), text: L.text, mime: mime, ms: Math.round(ms || 0), bytes: blob.size };
+      return db.ref('narration').update(up);
+    });
+  }
+  function deleteTake(game, id) {
+    if (!db) return Promise.reject(new Error('no database'));
+    var up = {}; up['clips/' + game + '/' + id] = null; up['index/' + game + '/' + id] = null;
+    return db.ref('narration').update(up);
+  }
 
   /* ---------- speech voice ---------- */
   var synth = window.speechSynthesis || null;
@@ -143,7 +204,8 @@
     var text = L.text;
     var timed = function () { return wait(readMs(text), tok); };
     if (p.sound === 'off') return timed();
-    return findAudio(game, L.id).then(function (url) {
+    return sourceFor(game, L).then(function (src) {
+      var url = src && src.url;
       if (tok.dead) return;
       if (url) return new Promise(function (done) {
         var a = new Audio(url); a.volume = +p.volume || 1; tok.audio = a;
@@ -206,6 +268,8 @@
   Object.assign(api, {
     unlock: function () { unlocked = true; unlock(); },
     prefs: prefs, setPrefs: setPrefs, findAudio: findAudio, preload: preload, forget: forget,
+    useDb: useDb, loadTakes: loadTakes, takeOf: takeOf, takeMatches: takeMatches, takeUrl: takeUrl, sourceFor: sourceFor,
+    saveTake: saveTake, deleteTake: deleteTake, onTakes: function (f) { takeSubs.push(f); },
     voices: voices, pickVoice: pickVoice, say: say, Player: Player,
     // true until someone clicks or taps the page (or when the browser refused to play)
     isBlocked: function () { return blocked || !activated(); },

@@ -398,7 +398,7 @@
         tickUI();
         var z = S.phase === 'pick' && timeLeft() === 0;
         if (z !== lastZero) { lastZero = z; render(); }
-        if (isHost && S.endsAt && now() >= S.endsAt + 300) { if (S.phase === 'memorize') goPick(); else if (S.phase === 'pick') goReveal(); }
+        if ((ctx.leads ? ctx.leads() : isHost) && S.endsAt && now() >= S.endsAt + 300) { if (S.phase === 'memorize') goPick(); else if (S.phase === 'pick') goReveal(); }
       }, 250);
       render();
       return { destroy: function () { dead = true; } };

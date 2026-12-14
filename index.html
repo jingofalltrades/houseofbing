@@ -56,6 +56,16 @@
       <button class="btn block" id="host-new">Create a room</button>
     </div>
     <div class="card">
+      <h2>Host an existing room</h2>
+      <p>Run a room you already made from this device too. The host code is on the first host screen, under Invite.</p>
+      <label for="hj-code">Room code</label>
+      <input id="hj-code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="KQTM">
+      <label for="hj-pin" style="margin-top:10px">Host code</label>
+      <input id="hj-pin" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits">
+      <p class="hint" id="hj-msg" role="status"></p>
+      <button class="btn block ghost" id="hj-btn">Host this room</button>
+    </div>
+    <div class="card">
       <h2>Join a night</h2>
       <p>Scanned a QR code? You're already in. Otherwise enter the room code.</p>
       <label for="join-code">Room code</label>

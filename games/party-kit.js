@@ -90,7 +90,7 @@
       var z = !!(S.endsAt && kit.timeLeft(S, ctx.now) === 0);
       if (z !== lastZero) { lastZero = z; render(); }
       var tag = S.phase + ':' + S.round + ':' + (S.step || 0) + ':' + S.endsAt;
-      if (ctx.isHost && S.endsAt && ctx.now() >= S.endsAt + 800 && fired !== tag) { fired = tag; onExpire(S); }
+      if ((ctx.leads ? ctx.leads() : ctx.isHost) && S.endsAt && ctx.now() >= S.endsAt + 800 && fired !== tag) { fired = tag; onExpire(S); }
     }, 250);
     return { render: render, stop: function () { dead = true; } };
   };

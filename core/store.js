@@ -59,6 +59,9 @@
         return rdb.ref('rooms/' + code + '/night/state').once('value').then(function (s) { return s.exists(); })
           .then(function (a) { return a || rdb.ref('rooms/' + code + '/players').once('value').then(function (s) { return s.exists(); }); });
       },
+      hostPin: function (code) {
+        return rdb.ref('rooms/' + code + '/host/pin').once('value').then(function (s) { return s.val(); });
+      },
       onOffset: function (cb) {
         rdb.ref('.info/serverTimeOffset').on('value', function (s) { cb(s.val() || 0); });
       }

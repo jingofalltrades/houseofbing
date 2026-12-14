@@ -817,3 +817,11 @@ details.nar-lines li .btn{flex:none}
   html.ex-printing .ex-card .ex-imgs img,html.ex-printing .ex-cards .ex-imgs img{display:inline-block;width:2.5in;height:3.5in;max-width:none;margin:0;vertical-align:top;break-inside:avoid}
   @page{margin:.4in}
 }
+
+/* Host screens: which one runs the game timers (Run tab) */
+.leadline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:8px 0 0;font:600 14px/1.3 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--good)}
+.leadline::before{content:'';width:8px;height:8px;background:currentColor;flex:none}
+.leadline.other{color:var(--warn)}
+.leadline.other span{flex:1 1 200px}
+#hj-msg:empty{display:none}
+#hj-msg{margin:8px 0}

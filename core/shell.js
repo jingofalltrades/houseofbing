@@ -14,7 +14,7 @@
   var _dn = Date.now.bind(Date);
   var now = function () { return _dn() + OFFSET; };
   var PL = [], ROSTER = [], PH = {}, PLAN = null, DEFAULT = null, NS = { mode: 'lobby' }, SC = { games: {}, runs: {}, adj: {} }, RV = { on: false, shown: 0 }, RUN = null;
-  var OPEN = new Set(), resetArm = 0, leaveArm = false;
+  var OPEN = new Set(), resetArm = 0, leaveArm = false, DEL = null, GONE = false;
   /* Host access. Each room has a host code (rooms/CODE/host/pin) that opens the host screen on any device.
      Several host screens can be open at once (say a phone and an iPad); one of them, the timer host,
      holds host/lease and is the only one that ends timed phases. Another host screen takes over if it
@@ -32,7 +32,7 @@
   var cleanPin = function (v) { return String(v == null ? '' : v).replace(/\D/g, '').slice(0, 6); };
   function leads() { return isHost && !!LEASE && LEASE.id === TAB; }
   function beat(force) {
-    if (!isHost || !TAB || !gotHost) return; // wait to see the current lease before claiming it
+    if (!isHost || !TAB || !gotHost || GONE) return; // wait to see the current lease before claiming it
     var t = now(), mine = LEASE && LEASE.id === TAB, stale = !LEASE || !LEASE.at || t - LEASE.at > LEASE_MS;
     if (!(force || mine || stale)) return;
     var l = { id: TAB, dev: deviceLabel(), at: t };
@@ -47,7 +47,7 @@
   }
   var enq = (function () {
     var c = Promise.resolve();
-    return function (f) { c = c.then(f).catch(function (e) { flash('Write failed: ' + ((e && (e.message || e.code)) || e)); }); return c; };
+    return function (f) { c = c.then(function () { if (!GONE) return f(); }).catch(function (e) { flash('Write failed: ' + ((e && (e.message || e.code)) || e)); }); return c; };
   })();
   var rid = function () { return _dn().toString(36) + Math.random().toString(36).slice(2, 6); };
   var shuffle = function (a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
@@ -282,10 +282,12 @@
   }
   function backToLobby() { enq(function () { return db.doc('night/state').set({ mode: 'lobby' }); }); }
   function resetNight() {
+    // back to the lobby first so no game is running, then delete every score and every game's data
     SC = { games: {}, runs: {}, adj: {} };
     enq(function () { return db.doc('night/state').set({ mode: 'lobby' }); });
     enq(function () { return db.doc('night/scores').delete(); });
     enq(function () { return db.doc('night/reveal').delete(); });
+    enq(function () { return db.doc('games').delete(); });
     sched();
   }
   // Before the party: clear scores and game data like resetNight, keep the lineup, settings, guest
@@ -305,6 +307,43 @@
       return p;
     });
     flash('Ready for the party. Scores are cleared and every guest is back on the list.');
+  }
+
+  /* ---------- permanent deletes (Players tab, "Delete data") ----------
+     Each asks the host to type the room code first. Nothing here can be undone. */
+  var DELS = {
+    history: { btn: 'Delete game history and scores', what: function () { var n = Object.keys(SC.runs || {}).length; return 'Every score, every game played' + (n ? ' (' + n + ')' : '') + ' and its saved answers. The night goes back to the lobby. Guests, photos and the lineup stay.'; } },
+    photos: { btn: 'Delete all guest photos', what: function () { var n = Object.keys(PH).length; return (n ? n + ' photo' + (n === 1 ? '' : 's') : 'All photos') + ', booth and default. Guests get drawn portraits until new photos are taken. Guests stay.'; } },
+    room: { btn: 'Delete this room', what: function () { return 'Everything in room ' + ROOM + ': ' + (PL.length + ROSTER.length) + ' guest' + (PL.length + ROSTER.length === 1 ? '' : 's') + ', ' + Object.keys(PH).length + ' photo' + (Object.keys(PH).length === 1 ? '' : 's') + ', the lineup, all scores and game data, and the host code. Every screen in the room goes back to the start page.'; } }
+  };
+  function renderDanger() {
+    var el = $('#danger'); if (!el) return;
+    var d = DEL && DELS[DEL];
+    el.innerHTML = '<h2>Delete data</h2><p class="hint">Deletes are permanent. Each one asks you to type the room code first.</p>' +
+      '<div class="row">' + Object.keys(DELS).map(function (k) { return '<button class="btn sm ghost" data-act="del-open" data-what="' + k + '"' + (DEL === k ? ' aria-pressed="true"' : '') + '>' + DELS[k].btn + '</button>'; }).join('') + '</div>' +
+      (d ? '<div class="del-confirm"><p><b>' + esc(d.btn) + '?</b> ' + esc(d.what()) + ' This cannot be undone.</p>' +
+        '<label for="del-type">Type ' + esc(ROOM) + ' to confirm</label><input id="del-type" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="' + esc(ROOM) + '">' +
+        '<div class="row" style="margin-top:10px"><button class="btn sm" data-act="del-go" id="del-go" disabled>Delete forever</button><button class="btn sm ghost" data-act="del-cancel">Cancel</button></div></div>' : '');
+    if (d) { var inp = $('#del-type'); inp.oninput = function () { $('#del-go').disabled = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, '') !== ROOM; }; inp.onkeydown = function (e) { if (e.key === 'Enter' && !$('#del-go').disabled) runDelete(); }; inp.focus(); }
+  }
+  function runDelete() {
+    var k = DEL, typed = $('#del-type') && $('#del-type').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!k || typed !== ROOM) return;
+    DEL = null; renderDanger();
+    if (k === 'history') { resetNight(); flash('Game history and scores deleted.'); }
+    else if (k === 'photos') { PH = {}; enq(function () { return db.doc('photos').delete(); }).then(function () { flash('Guest photos deleted.'); }); sched(); }
+    else if (k === 'room') {
+      GONE = true; $('#role').textContent = 'deleting room ' + ROOM;
+      // remove twice: a write already in flight from another screen (a timer heartbeat) can land just after the first
+      fb.deleteRoom(ROOM).then(function () { return new Promise(function (r) { setTimeout(r, 1500); }); }).then(function () { return fb.deleteRoom(ROOM); })
+        .then(function () { roomGone('Room ' + ROOM + ' was deleted.'); }, function (e) { GONE = false; flash('Could not delete the room: ' + ((e && (e.message || e.code)) || e)); });
+    }
+  }
+  // the room was deleted (here or on another screen): stop writing and go to the start page
+  function roomGone(msg) {
+    GONE = true;
+    try { localStorage.removeItem('mp-host-' + ROOM); sessionStorage.setItem('hob-flash', msg); } catch (e) { }
+    location.replace(location.pathname);
   }
 
   function total(id) {
@@ -702,7 +741,8 @@
   function buildPlayersTab() {
     $('#sub-players').innerHTML = '<div class="card"><h2>Players</h2><div class="row" style="margin-bottom:8px"><input id="botn" type="number" min="1" max="20" value="12" style="width:84px" aria-label="Number of test bots"><button class="btn ghost sm" data-act="addbots">Add test bots</button><button class="btn ghost sm" data-act="clearbots">Remove bots</button></div><p class="hint">Bots take part in games so you can rehearse scoring with a full table.</p><p class="hint">Someone on the wrong name? <b>Put back on the list</b> frees a guest-list name so the right person can tap it. A guest who typed their name in instead of tapping it shows as TYPED IN: pick their name under <b>Same person as</b> and merge, and their phone and tickets move over. Guests can also tap <b>Not you?</b> on their own phone.</p>' +
       (window.HOBExport ? '<div class="row" style="margin-bottom:8px"><button class="btn ghost sm" data-ex="standings">Standings image or PDF</button><button class="btn ghost sm" data-ex="cards">All player cards</button></div>' : '') + '<ul class="plist" id="pl-list"></ul><div class="row" style="margin-top:14px"><button class="btn ghost sm" data-act="reset-night" id="resetbtn">Reset the night and all scores</button></div></div>' +
-      '<div class="card"><h2>Get ready for the party</h2><p>Use this after a practice run. It keeps the lineup, game settings, questions, guest list, photos and host code. It clears all scores and game progress, puts every guest-list name back to not joined so guests can tap it on their own phone, and removes test bots and anyone who joined without being on the guest list.</p><div class="row"><button class="btn sm" data-act="party-reset" id="partybtn">Get ready for the party</button></div></div>';
+      '<div class="card"><h2>Get ready for the party</h2><p>Use this after a practice run. It keeps the lineup, game settings, questions, guest list, photos and host code. It clears all scores and game progress, puts every guest-list name back to not joined so guests can tap it on their own phone, and removes test bots and anyone who joined without being on the guest list.</p><div class="row"><button class="btn sm" data-act="party-reset" id="partybtn">Get ready for the party</button></div></div><div class="card danger" id="danger"></div>';
+    renderDanger();
   }
 
   /* ---------- invites ---------- */
@@ -767,6 +807,9 @@
     else if (a === 'copy-host') copyText(hostUrl(), 'Host link copied.');
     else if (a === 'show-pin') { pinShown = !pinShown; renderInvite(); }
     else if (a === 'present') showBig();
+    else if (a === 'del-open') { DEL = DEL === b.dataset.what ? null : b.dataset.what; renderDanger(); }
+    else if (a === 'del-cancel') { DEL = null; renderDanger(); }
+    else if (a === 'del-go') runDelete();
     else if (a === 'party-reset') {
       if (_dn() < resetArm) { resetArm = 0; b.textContent = 'Get ready for the party'; partyReset(); }
       else { resetArm = _dn() + 3500; b.textContent = 'Tap again to confirm'; setTimeout(function () { if (resetArm && _dn() >= resetArm - 100) { resetArm = 0; b.textContent = 'Get ready for the party'; } }, 3600); }
@@ -891,6 +934,7 @@
   /* ---------- landing ---------- */
   function showLanding() {
     $('#role').textContent = ''; $('#landing').hidden = false;
+    try { var fl = sessionStorage.getItem('hob-flash'); if (fl) { sessionStorage.removeItem('hob-flash'); setTimeout(function () { flash(fl); }, 50); } } catch (e) { }
     var CH = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
     $('#host-new').onclick = function () {
       $('#host-new').disabled = true;
@@ -917,6 +961,33 @@
         $('#hj-btn').disabled = false;
         m.textContent = real ? 'That host code does not match room ' + c + '.' : 'No room ' + c + ' with a host code. Check the room code.';
       }, function () { $('#hj-btn').disabled = false; m.textContent = 'Could not reach the game. Try again.'; });
+    };
+    // delete an old room: room code + host code, then a second press after seeing what is in it
+    var drCode = '', drStep = function (on) { $('#dr-go').hidden = !on; $('#dr-cancel').hidden = !on; $('#dr-check').hidden = on; $('#dr-code').disabled = on; $('#dr-pin').disabled = on; if (!on) drCode = ''; };
+    var drCheck = function () {
+      var c = $('#dr-code').value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6), pin = cleanPin($('#dr-pin').value), m = $('#dr-msg');
+      if (!c) { m.textContent = 'Enter the room code.'; return; }
+      $('#dr-check').disabled = true; m.textContent = 'Checking…';
+      fb.roomSummary(c).then(function (r) {
+        $('#dr-check').disabled = false;
+        if (!r) { m.textContent = 'No room ' + c + '. Check the room code.'; return; }
+        if (r.pin && cleanPin(r.pin) !== pin) { m.textContent = pin ? 'That host code does not match room ' + c + '.' : 'Enter the host code for room ' + c + '.'; return; }
+        var pl = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
+        m.textContent = 'Room ' + c + ': ' + pl(r.guests, 'guest') + (r.bots ? ', ' + pl(r.bots, 'bot') : '') + ', ' + pl(r.photos, 'photo') + ', ' + pl(r.games, 'game') + ' played' + (r.pin ? '' : ', no host code') + '. Delete all of it? This cannot be undone.';
+        drCode = c; $('#dr-go').textContent = 'Delete room ' + c + ' forever'; drStep(true);
+      }, function () { $('#dr-check').disabled = false; m.textContent = 'Could not reach the game. Try again.'; });
+    };
+    $('#dr-check').onclick = drCheck;
+    $('#dr-pin').onkeydown = function (e) { if (e.key === 'Enter') drCheck(); };
+    $('#dr-cancel').onclick = function () { drStep(false); $('#dr-msg').textContent = ''; };
+    $('#dr-go').onclick = function () {
+      var c = drCode; if (!c) return;
+      $('#dr-go').disabled = true; $('#dr-msg').textContent = 'Deleting…';
+      fb.deleteRoom(c).then(function () {
+        try { localStorage.removeItem('mp-host-' + c); } catch (e) { }
+        $('#dr-go').disabled = false; drStep(false); $('#dr-code').value = ''; $('#dr-pin').value = '';
+        $('#dr-msg').textContent = 'Room ' + c + ' is deleted.';
+      }, function (e) { $('#dr-go').disabled = false; $('#dr-msg').textContent = 'Could not delete: ' + ((e && (e.message || e.code)) || e); });
     };
     $('#hj-btn').onclick = hostOld;
     $('#hj-pin').onkeydown = function (e) { if (e.key === 'Enter') hostOld(); };
@@ -1011,7 +1082,7 @@
     if (isHost) {
       db.doc('host').onSnapshot(function (s) {
         var d = (s.exists && s.data()) || {};
-        if (!d.pin) { enq(function () { return db.doc('host/pin').set(newPin()); }); return; }
+        if (!d.pin) { if (HPIN) { roomGone('Room ' + ROOM + ' was deleted.'); return; } enq(function () { return db.doc('host/pin').set(newPin()); }); return; }
         if (d.pin !== HPIN) { HPIN = String(d.pin); renderInvite(); }
         LEASE = d.lease || null;
         if (!gotHost) { gotHost = true; beat(); }
@@ -1019,6 +1090,10 @@
       }, err);
       beat(); setInterval(function () { beat(); }, 4000);
       document.addEventListener('visibilitychange', function () { if (!document.hidden) beat(); });
+    } else {
+      // guests and the TV: once the room has a host code, losing it means the host deleted the room
+      var hadPin = false;
+      db.doc('host/pin').onSnapshot(function (s) { if (s.exists) hadPin = true; else if (hadPin) roomGone('Room ' + ROOM + ' was deleted by the host.'); });
     }
     db.doc('night/state').onSnapshot(function (s) { gotState = true; clearTimeout(slow); NS = s.exists ? s.data() : { mode: 'lobby' }; syncRun(); tvIntroSync(); sched(); }, err);
     db.doc('night/reveal').onSnapshot(function (s) { RV = s.exists && s.data() ? s.data() : { on: false, shown: 0 }; sched(); }, err);

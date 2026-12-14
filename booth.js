@@ -35,7 +35,8 @@
       return '<tr><td>' + face(p, 'thumb') + '</td><td><input type="text" maxlength="20" value="' + esc(p.name) + '" data-rename="' + esc(p.id) + '" aria-label="Name"></td>' +
         '<td><span class="v-tag ' + (p.expected ? '' : 'on') + '">' + status(p) + '</span></td><td><span class="v-tag ' + (k === 'booth' ? 'on' : '') + '">' + label[k] + '</span></td>' +
         '<td><div class="v-row"><label class="v-btn ghost sm">Default photo<input type="file" accept="image/*" data-default="' + esc(p.id) + '" hidden></label>' +
-        (p.expected ? '<button class="v-btn ghost sm" data-act="remove" data-id="' + esc(p.id) + '">Remove</button>' : '') + '</div></td></tr>';
+        (PH[p.id] ? '<button class="v-btn ghost sm" data-act="del-photo" data-id="' + esc(p.id) + '">Delete photo</button>' : '') +
+        '<button class="v-btn ghost sm" data-act="remove" data-id="' + esc(p.id) + '">' + (p.expected ? 'Remove' : 'Remove guest') + '</button></div></td></tr>';
     }).join('') : '<tr><td class="v-note">No guests yet. Add names above.</td></tr>';
   }
 
@@ -107,7 +108,14 @@
     if (t.dataset.shoot) { openCam(t.dataset.shoot); return; }
     var a = t.dataset.act;
     if (a === 'add') addNames();
-    else if (a === 'remove') { var id = t.dataset.id; db.doc('players/' + id).delete().then(function () { return db.doc('photos/' + id).delete(); }).catch(fail('Could not remove: ')); }
+    else if (a === 'remove' || a === 'del-photo') {
+      var id = t.dataset.id, p = PL.find(function (x) { return x.id === id; }), nm = p ? p.name : 'this guest';
+      var ask = a === 'del-photo' ? 'Permanently delete ' + nm + '\'s photo? They show a drawn portrait until a new one is taken.'
+        : 'Permanently remove ' + nm + ' and their photo?' + (p && !p.expected ? ' They have joined: their phone goes back to the join screen and their tickets stop counting.' : '');
+      if (!confirm(ask)) return;
+      (a === 'remove' ? db.doc('players/' + id).delete() : Promise.resolve()).then(function () { return db.doc('photos/' + id).delete(); })
+        .then(function () { flash(a === 'remove' ? nm + ' removed.' : nm + '\'s photo deleted.'); }, fail('Could not delete: '));
+    }
     else if (a === 'walkin') {
       var n = $('#walkin').value.trim().slice(0, 20); if (!n) return;
       var wid = 'g-' + rid();

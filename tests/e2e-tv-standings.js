@@ -4,6 +4,8 @@
 // The TV is opened once and never reloaded. Needs Playwright. Run: node tests/e2e-tv-standings.js
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), os = require('os');
+// TV=WIDTHxHEIGHT runs the TV at another size, e.g. TV=1180x820 for an iPad held sideways
+const tvSize = () => { const m = (process.env.TV || '1600x900').split('x').map(Number); return { width: m[0], height: m[1] }; };
 const ROOT = path.join(__dirname, '..'), OUT = process.env.OUT || os.tmpdir();
 const fake = fs.readFileSync(path.join(__dirname, 'fake-firebase.js'), 'utf8');
 const qr = `window.qrcode=function(){return{addData(){},make(){},createDataURL(){return 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}}}`;
@@ -46,7 +48,7 @@ const BOTS = 12, N = BOTS + 1; // bots plus one guest on a phone
   await ph.waitForSelector('.me-who');
   await host.evaluate(() => localStorage.setItem('mp-host-TEST', '1'));
 
-  const tv = await ctx.newPage(); watch(tv, 'tv'); await tv.setViewportSize({ width: 1600, height: 900 });
+  const tv = await ctx.newPage(); watch(tv, 'tv'); await tv.setViewportSize(tvSize());
   await tv.goto('http://app.test/index.html?room=TEST&tv=1');
   await tv.waitForSelector('.tv-guest');
   await tv.evaluate(() => { window.HOB.roundBeat = 1200; });

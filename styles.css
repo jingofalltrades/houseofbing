@@ -171,6 +171,8 @@ html.tvmode #app{max-width:none}
 html.tvmode .top,html.tvmode .tabs,html.tvmode #landing,html.tvmode #hv,html.tvmode #pv{display:none!important}
 html.tvmode #msg{position:fixed;top:1vh;left:50%;transform:translateX(-50%);z-index:5;color:#0F1923}
 #tv{height:100vh;padding:3vh 4vw;cursor:pointer}
+/* iPad and phone browsers count the toolbar in 100vh, which pushed the bottom of the TV off screen */
+@supports (height:100dvh){#tv{height:100dvh}}
 #tv-shell,#tv-game,#tv-game>div{height:100%;display:flex;flex-direction:column;gap:2vh;min-height:0}
 .tv-head{flex:none;display:flex;justify-content:space-between;align-items:flex-end;gap:2vw}
 .tv-kicker{font:500 2.2vh var(--mono);letter-spacing:.12em;text-transform:uppercase;color:#FF4655}
@@ -197,7 +199,7 @@ html.tvmode #msg{position:fixed;top:1vh;left:50%;transform:translateX(-50%);z-in
 /* lobby */
 .tv-lobby{flex:1;display:grid;grid-template-columns:auto 1fr;gap:5vw;align-items:center;min-height:0}
 .tv-qr{background:#fff;color:#0F1923;border-radius:0;padding:3vh;text-align:center}
-.tv-qr img{width:52vh;height:52vh;display:block;image-rendering:pixelated}
+.tv-qr img{width:52vh;height:52vh;display:block;margin:0 auto;image-rendering:pixelated}
 .tv-code{font:500 9vh var(--mono);letter-spacing:.2em;margin-top:1vh}
 .tv-url{font:500 2.2vh var(--mono);color:#5B6B7A}
 .tv-side{align-self:stretch;overflow:hidden}
@@ -579,7 +581,11 @@ details.nar-lines li .btn{flex:none}
 /* column count and tile width are set by fitFaces() in core/shell.js so the tiles fill the space */
 .tv-faces{flex:1;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(13vh,1fr));gap:clamp(6px,1.8vh,28px);align-content:start}
 .tv-guest{display:flex;flex-direction:column;gap:.5vh;min-width:0}
-.tv-guest .portrait.tile{display:block;width:100%;aspect-ratio:3/4;height:auto}
+/* 3:4 box from padding, with the picture laid on top: a photo can't stretch the tile (iPad Safari did) */
+.tv-guest .portrait.tile{display:block;position:relative;width:100%;height:0;padding-top:133.333%}
+.tv-guest .portrait.tile>*{position:absolute;top:0;left:0;height:100%}
+.tv-guest .portrait.tile>img{width:100%}
+.tv-guest .portrait.tile>svg{left:-16.67%}
 .tv-guest b{font:700 clamp(15px,3.2vh,52px)/1.1 var(--mono);letter-spacing:.06em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tv-guest.away{opacity:.4}
 .tv-faces em{font-size:3vh;color:#8B98A5}

@@ -6,6 +6,8 @@
 // intro switched off starts straight away. narrator.html lists the lines and finds the recording.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path'), os = require('os');
+// TV=WIDTHxHEIGHT runs the TV at another size, e.g. TV=1180x820 for an iPad held sideways
+const tvSize = () => { const m = (process.env.TV || '1600x900').split('x').map(Number); return { width: m[0], height: m[1] }; };
 const ROOT = path.join(__dirname, '..'), OUT = process.env.OUT || os.tmpdir();
 const fake = fs.readFileSync(path.join(__dirname, 'fake-firebase.js'), 'utf8');
 const qr = `window.qrcode=function(){return{addData(){},make(){},createDataURL(){return 'data:image/gif;base64,R0lGODlhAQABAAAAACw='}}}`;
@@ -49,7 +51,7 @@ function wav(sec) {
   await phone.evaluate(() => { localStorage.setItem('mp-id', 'pphone'); localStorage.setItem('mp-name', 'Jing'); localStorage.removeItem('mp-host-INTR'); });
   await phone.reload(); await phone.fill('#nm', 'Jing'); await phone.click('#joinbtn'); await phone.waitForSelector('#pv-lobby:not([hidden])');
 
-  const tvp = await ctx.newPage(); watch(tvp, 'tv'); await tvp.setViewportSize({ width: 1600, height: 900 });
+  const tvp = await ctx.newPage(); watch(tvp, 'tv'); await tvp.setViewportSize(tvSize());
   await tvp.goto('http://app.test/index.html?room=INTR&tv=1');
 
   // the House Spy item gets its intro switched off in the Lineup tab

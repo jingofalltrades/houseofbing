@@ -688,9 +688,17 @@
       }
     }
   }
-  /* TV lobby: pick the column count that gives the biggest 3:4 tiles while every guest
-     (photo plus name) still fits in the space beside the QR code. */
+  /* TV lobby: first size the QR code so its card (code and link included) fits the height left
+     under the title, then pick the column count that gives the biggest 3:4 tiles while every guest
+     (photo plus name) still fits in the space beside it. */
   function fitFaces() {
+    var lobby = document.querySelector('#tv-shell .tv-lobby'), qr = lobby && lobby.querySelector('.tv-qr img');
+    if (qr) {
+      qr.style.width = qr.style.height = '';
+      var card = qr.parentNode, extra = card.offsetHeight - qr.offsetHeight;
+      var q = Math.floor(Math.min(innerHeight * 0.52, lobby.clientHeight - extra, lobby.clientWidth * 0.45));
+      qr.style.width = qr.style.height = Math.max(80, q) + 'px';
+    }
     var box = document.querySelector('#tv-shell .tv-faces');
     if (!box || !box.querySelector('.tv-guest')) return;
     var n = box.children.length, W = box.clientWidth, H = box.clientHeight, cs = getComputedStyle(box);

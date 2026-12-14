@@ -30,5 +30,5 @@ Style: leaderboard.html and booth.html use the VCT-inspired look (`html.vct` in 
 ## Testing
 - `node --check` each script.
 - Pure logic: `node -e "require('./games/memory-poker.js')"`.
-- Unit tests: `node --test tests/*.test.js`. Leaderboard end to end: `node tests/e2e-leaderboard.js`. Guest photos on every screen: `node tests/e2e-photos.js`. Host back/restart: `node tests/e2e-back.js`. Intros end to end: `node tests/e2e-intro.js`. Explainer scenes: `node --test tests/explainer.test.js`. A whole night on the TV (round standings in all five games, overall board, final reveal): `node tests/e2e-tv-standings.js` (about 4 minutes).
+- Unit tests: `node --test tests/*.test.js`. Leaderboard end to end: `node tests/e2e-leaderboard.js`. Guest photos on every screen: `node tests/e2e-photos.js`. Host back/restart: `node tests/e2e-back.js`. Intros end to end: `node tests/e2e-intro.js`. Explainer scenes: `node --test tests/explainer.test.js`. A whole night on the TV (round standings in all five games, overall board, final reveal): `node tests/e2e-tv-standings.js` (about 4 minutes). `TV=1180x820` before `e2e-tv-standings.js` or `e2e-intro.js` runs the TV at iPad landscape size.
 - End to end: serve the folder, stub `firebase` with an in-memory shim, drive host and players in separate Playwright contexts.

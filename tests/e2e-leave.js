@@ -44,9 +44,11 @@ const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
   const ph = await ctx.newPage(); watch(ph, 'phone'); await ph.setViewportSize({ width: 390, height: 844 });
   await ph.goto('http://app.test/index.html?room=TEST');
   await ph.waitForSelector('[data-claim]');
+  // typing a name is folded behind "Not on the list?" while there are cards to pick
+  const typeName = async n => { if (await ph.isVisible('#join-more')) { if (!(await ph.isVisible('#nm'))) await ph.click('#join-more'); } await ph.fill('#nm', n); await ph.click('#joinbtn'); };
 
   // 1. he types his name in instead of tapping it, then leaves: the typed-in player is gone
-  await ph.fill('#nm', 'Bobby'); await ph.click('#joinbtn');
+  await typeName('Bobby');
   await ph.waitForSelector('[data-pact=leave]');
   await host.waitForSelector('#pl-list .tag:has-text("TYPED IN")');
   await ph.click('[data-pact=leave]');
@@ -69,7 +71,7 @@ const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
   if (await ph.evaluate(() => localStorage.getItem('mp-id')) === ana) fail('phone kept Ana\'s id');
 
   // 3. he types "Bob", earns tickets, and the host merges him into Bobby: phone and tickets follow
-  await ph.fill('#nm', 'Bob'); await ph.click('#joinbtn');
+  await typeName('Bob');
   await ph.waitForSelector('.me-who:has-text("Bob")');
   const bob = byName(await players(ph), 'Bob')[0];
   const bobby = byName(await players(ph), 'Bobby')[0];
@@ -92,7 +94,7 @@ const fail = m => { console.error('FAIL: ' + m); process.exitCode = 1; };
   await host.click('[data-act=release][data-key="' + bobby + '"]');
   await host.click('[data-act=release][data-key="' + bobby + '"]');
   await ph.waitForSelector('[data-claim]:has-text("Bobby")');
-  await ph.fill('#nm', 'Zed'); await ph.click('#joinbtn');
+  await typeName('Zed');
   await ph.waitForSelector('.me-who:has-text("Zed")');
   pl = await players(ph);
   if (!pl[bobby] || pl[bobby].name !== 'Bobby' || !pl[bobby].expected) fail('Bobby entry overwritten: ' + JSON.stringify(pl[bobby]));

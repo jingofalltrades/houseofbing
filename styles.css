@@ -799,3 +799,11 @@ details.nar-lines li .btn{flex:none}
 .leadline.other span{flex:1 1 200px}
 #hj-msg:empty{display:none}
 #hj-msg{margin:8px 0}
+
+/* permanent deletes: host Players tab "Delete data", start page "Delete an old room" */
+.card.danger{border-left:3px solid var(--brass)}
+.card.danger .btn[aria-pressed="true"]{outline:2px solid var(--brass);outline-offset:-2px}
+.del-confirm{margin-top:12px;padding:12px;background:var(--brass-soft);border:1px solid var(--brass)}
+.del-confirm p{margin:0 0 10px}
+details.del-old summary{cursor:pointer;font:700 15px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+details.del-old[open] summary{margin-bottom:8px;color:var(--ink)}

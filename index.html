@@ -72,6 +72,16 @@
       <input id="join-code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="KQTM">
       <div style="margin-top:12px"><button class="btn block" id="join-btn">Join</button></div>
     </div>
+    <details class="card del-old">
+      <summary>Delete an old room</summary>
+      <p>Permanently delete a room and everything in it: guests, photos, lineup, scores and game data. Needs the room's host code.</p>
+      <label for="dr-code">Room code</label>
+      <input id="dr-code" type="text" maxlength="6" autocapitalize="characters" autocomplete="off" placeholder="KQTM">
+      <label for="dr-pin" style="margin-top:10px">Host code</label>
+      <input id="dr-pin" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="6 digits">
+      <p class="hint" id="dr-msg" role="status"></p>
+      <div class="row"><button class="btn ghost" id="dr-check">Check room</button><button class="btn" id="dr-go" hidden>Delete forever</button><button class="btn ghost" id="dr-cancel" hidden>Cancel</button></div>
+    </details>
   </section>
   <div id="big" hidden><img id="bigqr" alt="QR code to join"><div class="code" id="bigcode"></div><p>Scan to join. Tap anywhere to close.</p></div>
 </div>

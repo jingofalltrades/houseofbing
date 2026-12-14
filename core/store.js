@@ -62,6 +62,21 @@
       hostPin: function (code) {
         return rdb.ref('rooms/' + code + '/host/pin').once('value').then(function (s) { return s.val(); });
       },
+      // what a room holds, for the start page's delete check (reads the whole room once)
+      roomSummary: function (code) {
+        return rdb.ref('rooms/' + code).once('value').then(function (s) {
+          if (!s.exists()) return null;
+          var v = s.val() || {}, n = function (o) { return o && typeof o === 'object' ? Object.keys(o).length : 0; };
+          var players = v.players || {}, guests = 0, bots = 0;
+          for (var k in players) { if (players[k] && players[k].bot) bots++; else guests++; }
+          return { pin: (v.host && v.host.pin) || null, guests: guests, bots: bots, photos: n(v.photos), games: n(v.night && v.night.scores && v.night.scores.runs) };
+        });
+      },
+      // permanently removes rooms/CODE: players, photos, lineup, scores, game data, host code
+      deleteRoom: function (code) {
+        if (!/^[A-Z0-9]{1,6}$/.test(code || '')) return Promise.reject(new Error('bad room code'));
+        return rdb.ref('rooms/' + code).remove();
+      },
       onOffset: function (cb) {
         rdb.ref('.info/serverTimeOffset').on('value', function (s) { cb(s.val() || 0); });
       }

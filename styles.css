@@ -1158,3 +1158,52 @@ html.sk-lock,html.sk-lock body{overflow:hidden;overscroll-behavior:none;touch-ac
 .qd-champ{flex:1;display:flex;align-items:center;justify-content:center;gap:5vw}
 .qd-champ .portrait.mini{width:42vh;height:56vh;box-shadow:0 0 0 .8vh #FF4655}
 .qd-champ .qd-name{font-size:12vh;text-align:left;color:#FF4655}
+
+/* ---------- Tuned In (games/tuned-in.js): the spectrum dial ---------- */
+.wl-dial{display:block;width:100%;max-width:440px;margin:6px auto 0;overflow:visible;-webkit-user-select:none;user-select:none}
+.wl-dial.mine{touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+.wl-face{fill:var(--felt);stroke:var(--line);stroke-width:1}
+.wl-b3{fill:#2E4A73}.wl-b2{fill:var(--warn)}.wl-b1{fill:var(--v-red)}
+.wl-tick{stroke:rgba(236,232,225,.35);stroke-width:1}
+.wl-mark{fill:var(--v-paper);stroke:var(--v-ink);stroke-width:1}
+.wl-needle{stroke:var(--v-paper);stroke-width:3.5;stroke-linecap:round}
+.wl-avg{stroke:var(--good);stroke-width:3;stroke-linecap:round;stroke-dasharray:6 4}
+.wl-hub{fill:var(--v-red);stroke:var(--v-ink);stroke-width:2}
+.wl-ends{display:flex;justify-content:space-between;gap:12px;max-width:460px;margin:6px auto 0;font:700 15px/1.15 var(--mono);letter-spacing:.03em;text-transform:uppercase}
+.wl-ends span:last-child{text-align:right}
+.wl-tag{display:inline-block;font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--warn);margin-bottom:6px}
+.wl-nudge{justify-content:space-between;flex-wrap:nowrap;margin-top:10px}
+.wl-nudge span{flex:1;text-align:center;font-size:14px;color:var(--muted)}
+.wl-legend{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;margin:10px 0 0;font:600 13px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.wl-legend span::before{content:'';display:inline-block;width:.8em;height:.8em;margin-right:.35em;vertical-align:-.05em;background:var(--felt);border:1px solid var(--line)}
+.wl-legend .z1::before{background:var(--v-red)}.wl-legend .z2::before{background:var(--warn)}.wl-legend .z3::before{background:#2E4A73}
+.wl-legend .za::before{height:0;border:0;border-top:.18em dashed var(--good);width:1.1em;vertical-align:.25em}
+.wl-res{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:4px}
+.wl-res li{display:flex;align-items:center;gap:8px;background:var(--felt);padding:4px 10px 4px 4px;min-width:0}
+.wl-res li .nm-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}
+.wl-res li .wl-off{font:500 13px var(--mono);color:var(--muted)}
+.wl-res li b{font:400 20px var(--display);color:var(--v-red);min-width:2.2em;text-align:right}
+.wl-res li.more{justify-content:center;color:var(--muted);padding:6px}
+.wl-res .portrait{width:28px;flex:none}
+.wl-bands{transform-origin:100px 100px}
+.reveal .wl-bands{animation:wl-open .7s cubic-bezier(.2,.9,.3,1.2) both}
+@keyframes wl-open{from{transform:scale(.1);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.reveal .wl-bands{animation:none}}
+/* on the TV */
+.wl-tv{display:flex;flex-direction:column;align-items:center;margin-top:2vh}
+.wl-tv .wl-dial.tv{max-width:none;width:auto;height:44vh}
+.wl-tv .wl-ends.tv{max-width:none;width:84vh;font-size:3.6vh}
+.wl-tv .wl-tag{font-size:2.6vh}
+.wl-tv .wl-legend{font-size:2.3vh}
+.wl-clue{text-align:center;margin-bottom:1vh}
+.wl-clue small{display:block;font:500 2.6vh var(--body);color:#B8C2CC;letter-spacing:0;margin-top:.6vh}
+.wl-psy{display:flex;align-items:center;gap:2vh;font:400 4.4vh var(--display);margin-bottom:1vh}
+.wl-psy .portrait{width:10vh}
+.wl-split{flex-direction:row;align-items:flex-start;justify-content:center;gap:4vw}
+.wl-split > div{display:flex;flex-direction:column;align-items:center}
+.wl-split .wl-dial.tv{height:40vh}
+.wl-split .wl-res{width:30vw;margin:0;gap:.6vh}
+.wl-split .wl-res li{padding:.4vh 1.2vh .4vh .4vh;gap:1.2vh;font-size:2.6vh}
+.wl-split .wl-res li .wl-off{font-size:2.2vh}
+.wl-split .wl-res li b{font-size:3.4vh}
+.wl-split .wl-res .portrait{width:4.6vh}

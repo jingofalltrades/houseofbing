@@ -12,7 +12,8 @@ const sharp = require('../games/sharpshooter.js');
 const qd = require('../games/quick-draw.js');
 const shape = require('../games/shape-shift.js');
 const SK = require('../games/skill-kit.js');
-const GAMES = { 'memory-poker': mp, 'house-spy': spy, 'sketch-relay': relay, 'birthday-bluff': bluff, fragments: frag, sharpshooter: sharp, 'quick-draw': qd, 'shape-shift': shape };
+const tuned = require('../games/tuned-in.js');
+const GAMES = { 'memory-poker': mp, 'house-spy': spy, 'sketch-relay': relay, 'birthday-bluff': bluff, fragments: frag, sharpshooter: sharp, 'quick-draw': qd, 'shape-shift': shape, 'tuned-in': tuned };
 const P = ids => ids.map(id => ({ id }));
 
 test('every game has a script, every placeholder is filled, line ids are unique', () => {
@@ -102,4 +103,13 @@ test('Skill games: quoted points and tickets match the scoring', () => {
   const sh = Object.assign({}, shape.DEFAULTS, { right: 8, wrong: 2 });
   const sf = N.facts('shape-shift', sh);
   assert.strictEqual(shape.points({ h: 3, m: 2 }, sh), 3 * sf.right - 2 * sf.wrong);
+});
+
+test('Tuned In: quoted tickets match scoreRound, birthday line follows its setting', () => {
+  const s = Object.assign({}, tuned.DEFAULTS, { bull: 6, near: 4, close: 3, participation: 2, bdayRounds: 0 });
+  const f = N.facts('tuned-in', s), c = tuned.cfg(s);
+  const r = tuned.scoreRound(P(['a', 'b', 'c', 'd', 'p']), 'p', 50, { a: 50, b: 58, c: 66, d: 99 }, c);
+  assert.deepStrictEqual([r.pts.a, r.pts.b, r.pts.c, r.pts.d], [f.bull, f.near, f.close, f.participation]);
+  assert.ok(!N.lines('tuned-in', s).some(l => l.id === 'birthday'), 'birthday line skipped with no birthday rounds');
+  assert.match(N.lines('tuned-in', tuned.DEFAULTS).map(l => l.text).join(' '), /two spectrums will be about the birthday pair/);
 });

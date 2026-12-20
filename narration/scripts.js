@@ -103,6 +103,26 @@
     ]
   };
 
+  /* Values: rounds, bdayRounds, clueSec, guessSec, bull, near, close, participation */
+  N['tuned-in'] = {
+    lines: [
+      { id: 'open', say: 'Players. Your next game is... Tuned In.', show: 'title' },
+      { id: 'premise', say: 'Some minds move on the same wavelength. Tonight, we find out whose.' },
+      { id: 'psychic', say: 'Each round, one of you is the psychic. Only the psychic sees where the target hides on a spectrum. Cold to hot. Overrated to underrated.', show: 'steps' },
+      { id: 'clue', say: 'The psychic has {clueSec|second} to give a clue. One word, or a few. Something that sits right where the target is.', show: 'steps' },
+      { id: 'guess', say: 'Everyone else turns the dial on their phone. You have {guessSec|second}.', show: 'steps' },
+      { id: 'score', say: 'Land on the bullseye and earn {bull|ticket}. Close earns {near|ticket}. Nearby, {close|ticket}. Any other guess earns {participation|ticket}.', show: 'score' },
+      { id: 'psychic-pay', say: 'The psychic is paid on the room\'s average guess. So give a clue the whole room can read.', show: 'score' },
+      { id: 'birthday', say: 'And {bdayRounds|spectrum} will be about the birthday pair. On those, a birthday person gives the clue.', show: 'steps', if: 'bdayRounds' },
+      { id: 'begin', say: 'There will be {rounds|round}. Tune in. Let the game... begin.' }
+    ],
+    phone: [
+      'If you are the psychic, your phone shows the target. Type a clue.',
+      'Everyone else drags the dial to where the clue points.',
+      'Closer earns more. The psychic earns on the room\'s average.'
+    ]
+  };
+
   /* Values: questions, memorizeSec, answerSec, teamSize, fragmentSec, fragmentRooms,
      firstPlace, secondPlace (tickets per member by team place), participation */
   N['fragments'] = {

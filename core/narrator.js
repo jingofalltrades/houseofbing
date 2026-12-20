@@ -50,6 +50,13 @@
       if (f.laugh) f.rows.push(['Host\'s pick for best laugh', plus(f.laugh)]);
       return f;
     },
+    'tuned-in': function (s) {
+      var TUNED = typeof window !== 'undefined' ? window.HOBTuned : require('../games/tuned-in.js'); // loaded after this file in the browser
+      var c = TUNED ? TUNED.cfg(s) : { rounds: int(s.rounds, 6), bdayRounds: int(s.bdayRounds, 2), clueSec: int(s.clueSec, 60), guessSec: int(s.guessSec, 30), bull: int(s.bull, 4), near: int(s.near, 3), close: int(s.close, 2), participation: int(s.participation, 1) };
+      var f = { rounds: c.rounds, bdayRounds: Math.min(c.bdayRounds, c.rounds), clueSec: c.clueSec, guessSec: c.guessSec, bull: c.bull, near: c.near, close: c.close, participation: c.participation };
+      f.rows = [['Bullseye', plus(f.bull)], ['Close', plus(f.near)], ['Nearby', plus(f.close)], ['Any other guess', plus(f.participation)], ['Psychic: where the room\'s average lands', 'same']];
+      return f;
+    },
     'fragments': function (s) {
       var pl = list(s.placements, [6, 4, 3, 2, 1]), part = int(s.participation, 1);
       var f = { questions: int(s.questions, 8), memorizeSec: int(s.memorizeSec, 60), answerSec: int(s.answerSec, 20), teamSize: int(s.teamSize, 5), fragmentSec: int(s.fragmentSec, 10), fragmentRooms: int(s.fragmentRooms, 2), participation: part, firstPlace: pl[0], secondPlace: pl.length > 1 ? pl[1] : part };

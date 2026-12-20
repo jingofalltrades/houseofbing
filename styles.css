@@ -611,7 +611,7 @@ body.tp-on{overflow:hidden}
 .tv-guest .portrait.tile{display:block;position:relative;width:100%;height:0;padding-top:133.333%}
 .tv-guest .portrait.tile>*{position:absolute;top:0;left:0;height:100%}
 .tv-guest .portrait.tile>img{width:100%}
-.tv-guest .portrait.tile>svg{left:-16.67%}
+.tv-guest .portrait.tile>svg{left:-16.67%;margin-left:0}
 .tv-guest b{font:700 clamp(15px,3.2vh,52px)/1.1 var(--mono);letter-spacing:.06em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tv-guest.away{opacity:.4}
 .tv-faces em{font-size:3vh;color:#8B98A5}

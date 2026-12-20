@@ -16,7 +16,8 @@ HOB.register({
     { key: 'title', label: 'Label', type: 'text' },
     { key: 'hard', label: 'Hard mode', type: 'checkbox' },
     { key: 'list', label: 'Long text', type: 'textarea', hint: 'Optional help line' },
-    { key: 'look', label: 'A choice', type: 'select', options: [{ v: 'a', label: 'Option A' }, { v: 'b', label: 'Option B' }], hint: 'Optional help line' }
+    { key: 'look', label: 'A choice', type: 'select', options: [{ v: 'a', label: 'Option A' }, { v: 'b', label: 'Option B' }], hint: 'Optional help line' },
+    { key: 'who', label: 'Some guests', type: 'players', max: 2, hint: 'Tap guest names (guest list and joined, not bots); saved as comma-separated player ids' }
   ],
   create(ctx) {
     // build UI into ctx.playerEl (everyone) and ctx.hostEl (host only, otherwise null)

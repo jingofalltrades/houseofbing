@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var DEFAULTS = {
-    rounds: 5, writeSec: 45, voteSec: 30, shown: 7, truth: 2, fooled: 1, laugh: 2,
+    birthday: '', rounds: 5, writeSec: 45, voteSec: 30, shown: 7, truth: 2, fooled: 1, laugh: 2,
     questions: 'What was the first concert the birthday pair went to together? | Replace with the real answer\nWhat food would they never order again? | Replace with the real answer\nWhat did they argue about on their first trip? | Replace with the real answer\nWhat was the name of their first pet? | Replace with the real answer\nWhat is the strangest gift either of them ever received? | Replace with the real answer'
   };
   var BOT_FAKES = ['A haunted ukulele', 'Nickelback, twice', 'Cold soup', 'Whether ducks have knees', 'Sir Fluffington III', 'A single grape', 'Karaoke at a funeral', 'A ferret named Kevin', 'Pineapple pizza', 'The correct way to fold a towel', 'A lifetime supply of socks', 'Mamma Mia, the musical'];
@@ -44,12 +44,18 @@
     opts.forEach(function (o, i) { o.id = 'o' + i; if (o.real) realId = o.id; delete o.real; });
     return { options: opts, realId: realId };
   }
-  function scoreRound(players, options, realId, votes, laughId, c) {
-    var pts = {}, byId = {};
+  /* The birthday people from the setting (comma-separated ids), only those playing tonight. */
+  function birthdayIds(setting, players) {
+    var ids = String(setting || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    return ids.filter(function (id, i) { return ids.indexOf(id) === i && (!players || players.some(function (p) { return p.id === id; })); });
+  }
+  /* bdays: birthday people. They know the answers, so their votes and fakes never count. */
+  function scoreRound(players, options, realId, votes, laughId, c, bdays) {
+    var pts = {}, byId = {}, skip = bdays || [];
     players.forEach(function (p) { pts[p.id] = 0; });
     options.forEach(function (o) { byId[o.id] = o; });
     Object.keys(votes || {}).forEach(function (v) {
-      var o = byId[votes[v]]; if (!o || pts[v] == null) return;
+      var o = byId[votes[v]]; if (!o || pts[v] == null || skip.indexOf(v) >= 0) return;
       if (o.id === realId) pts[v] += c.truth;
       else if ((o.authors || []).indexOf(v) < 0) (o.authors || []).forEach(function (a) { if (pts[a] != null) pts[a] += c.fooled; });
     });
@@ -57,7 +63,7 @@
     return pts;
   }
 
-  if (typeof module !== 'undefined') module.exports = { parseQuestions: parseQuestions, tooClose: tooClose, buildOptions: buildOptions, scoreRound: scoreRound, DEFAULTS: DEFAULTS };
+  if (typeof module !== 'undefined') module.exports = { birthdayIds: birthdayIds, parseQuestions: parseQuestions, tooClose: tooClose, buildOptions: buildOptions, scoreRound: scoreRound, DEFAULTS: DEFAULTS };
   if (typeof window === 'undefined' || !window.HOB) return;
 
   window.HOB.register({
@@ -67,6 +73,7 @@
     minPlayers: 3,
     defaults: DEFAULTS,
     settings: [
+      { key: 'birthday', label: 'The birthday people', type: 'players', max: 2, hint: 'Tap the two of you. You see the real answer on your phone, skip writing and voting, and pick the best laugh. Nobody picked: everyone plays as a guest.' },
       { key: 'questions', label: 'Questions, one per line', type: 'textarea', hint: 'Format: Question | Real answer. The two of you answer these before the party.' },
       { key: 'rounds', label: 'Questions to play', type: 'number', min: 1, max: 20, presets: [3, 5] },
       { key: 'writeSec', label: 'Write seconds', type: 'number', min: 10, max: 180 },
@@ -74,7 +81,7 @@
       { key: 'shown', label: 'Fake answers shown each round', type: 'number', min: 2, max: 12 },
       { key: 'truth', label: 'Tickets for picking the real answer', type: 'number', min: 0, max: 20 },
       { key: 'fooled', label: 'Tickets per guest your fake fools', type: 'number', min: 0, max: 20 },
-      { key: 'laugh', label: 'Tickets for the host pick for best laugh', type: 'number', min: 0, max: 20 }
+      { key: 'laugh', label: 'Tickets for the best laugh pick', type: 'number', min: 0, max: 20 }
     ],
     create: function (ctx) {
       var K = window.HOB.kit, db = ctx.db, esc = ctx.esc, now = ctx.now, isHost = ctx.isHost, myId = ctx.myId, cur = ctx.currency || 'tickets';
@@ -85,6 +92,11 @@
         return { qs: qs, rounds: Math.min(qs.length, K.int(s.rounds, 5, 1, 20)), writeSec: K.int(s.writeSec, 45, 10, 180), voteSec: K.int(s.voteSec, 30, 5, 120), shown: K.int(s.shown, 7, 2, 12), truth: K.int(s.truth, 2, 0, 20), fooled: K.int(s.fooled, 1, 0, 20), laugh: K.int(s.laugh, 2, 0, 20) };
       }
       var players = function () { return ctx.players(); };
+      var bdays = function () { return birthdayIds(ctx.settings().birthday, players()); };
+      var isBday = function (id) { return bdays().indexOf(id) >= 0; };
+      var guests = function () { var b = bdays(); return players().filter(function (p) { return b.indexOf(p.id) < 0; }); };
+      function pairName() { var b = bdays().map(nameOf); return b.length === 2 ? b[0] + ' and ' + b[1] : b.length === 1 ? b[0] : 'the birthday pair'; }
+      function only(m) { var o = {}, b = bdays(); Object.keys(m || {}).forEach(function (k) { if (b.indexOf(k) < 0) o[k] = m[k]; }); return o; }
       var nameOf = function (id) { var p = players().find(function (x) { return x.id === id; }); return p ? p.name : 'Someone'; };
       function setState(st) { S = st; return db.doc('state').set(st); }
       function guard(f) { if (busy) return; busy = true; Promise.resolve().then(f).catch(function (e) { ctx.flash('Something failed: ' + ((e && e.message) || e)); }).then(function () { busy = false; }); }
@@ -96,7 +108,7 @@
           var c = cfg(), round = (S.round || 0) + 1, q = c.qs[(round - 1) % c.qs.length];
           return setState({ phase: 'write', round: round, q: q.q, dur: c.writeSec, endsAt: now() + c.writeSec * 1000 }).then(function () {
             var p = Promise.resolve(), pool = K.shuffle(BOT_FAKES.slice());
-            players().filter(function (x) { return x.bot; }).forEach(function (b, i) { p = p.then(function () { return db.doc('fakes/r' + round + '/' + b.id).set(pool[i % pool.length]); }); });
+            guests().filter(function (x) { return x.bot; }).forEach(function (b, i) { p = p.then(function () { return db.doc('fakes/r' + round + '/' + b.id).set(pool[i % pool.length]); }); });
             return p;
           });
         });
@@ -105,7 +117,7 @@
         guard(function () {
           var c = cfg(), q = curQ(), round = S.round;
           return db.collection('fakes/r' + round).get().then(function (snap) {
-            var fakes = {}; snap.docs.forEach(function (d) { fakes[d.id] = d.data(); });
+            var fakes = {}; snap.docs.forEach(function (d) { if (!isBday(d.id)) fakes[d.id] = d.data(); });
             var b = buildOptions(q.a, fakes, SEEN, c.shown, K.shuffle);
             b.options.forEach(function (o) { (o.authors || []).forEach(function (a) { SEEN[a] = (SEEN[a] || 0) + 1; }); });
             return db.doc('seen').set(SEEN).then(function () { return db.doc('key/r' + round).set(b.realId); })
@@ -114,7 +126,7 @@
               .then(function () { return setState({ phase: 'vote', round: round, q: q.q, dur: c.voteSec, endsAt: now() + c.voteSec * 1000 }); })
               .then(function () {
                 var p = Promise.resolve();
-                players().filter(function (x) { return x.bot; }).forEach(function (bt) {
+                guests().filter(function (x) { return x.bot; }).forEach(function (bt) {
                   var ok = b.options.filter(function (o) { return (o.authors || []).indexOf(bt.id) < 0; });
                   var pickO = Math.random() < 0.3 ? b.options.find(function (o) { return o.id === b.realId; }) : K.pick(ok);
                   p = p.then(function () { return db.doc('votes/r' + round + '/' + bt.id).set(pickO.id); });
@@ -128,10 +140,10 @@
         guard(function () {
           var round = S.round, c = cfg();
           return Promise.all([db.collection('votes/r' + round).get(), db.doc('key/r' + round).get(), db.doc('options/r' + round).get(), db.doc('authors/r' + round).get()]).then(function (a) {
-            var votes = {}; a[0].docs.forEach(function (d) { votes[d.id] = d.data(); });
+            var votes = {}; a[0].docs.forEach(function (d) { if (!isBday(d.id)) votes[d.id] = d.data(); });
             var realId = a[1].data(), opts = (a[2].data() || []).filter(Boolean), auth = a[3].data() || {};
             var options = opts.map(function (o) { return { id: o.id, text: o.text, authors: auth[o.id] || [] }; });
-            var pts = scoreRound(players(), options, realId, votes, laughId || null, c);
+            var pts = scoreRound(players(), options, realId, votes, laughId || null, c, bdays());
             var res = { round: round, q: S.q, answer: curQ().a, realId: realId, options: options, votes: votes, pts: pts, laugh: laughId || '' };
             var rounds = Object.assign({}, RD.rounds || {}); rounds[round] = pts; RD = { rounds: rounds };
             return db.doc('result').set(res).then(function () { return db.doc('rounds').set({ rounds: rounds }); }).then(function () {
@@ -163,24 +175,40 @@
         var c = cfg(), ph = S.phase, last = S.round >= c.rounds, titles = { intro: 'Birthday Bluff', write: 'Write a fake answer', vote: 'Find the real answer', reveal: 'Reveal' };
         var h = '<div class="card">' + (ph === 'write' || ph === 'vote' ? K.timerHTML(titles[ph]) : '<div class="timerhead"><span class="lab">' + titles[ph] + '</span></div>');
         h += '<div class="stat" style="margin:8px 0 14px"><div><b>' + (S.round || 0) + '</b> <span>of ' + c.rounds + ' questions</span></div>';
-        if (ph === 'write') h += '<div><b>' + Object.keys(FAKES).length + '</b> <span>answers in</span></div>';
-        if (ph === 'vote') h += '<div><b>' + Object.keys(VOTES).length + '</b> <span>votes in</span></div>';
+        if (ph === 'write') h += '<div><b>' + Object.keys(only(FAKES)).length + '</b> <span>of ' + guests().length + ' answers in</span></div>';
+        if (ph === 'vote') h += '<div><b>' + Object.keys(only(VOTES)).length + '</b> <span>of ' + guests().length + ' votes in</span></div>';
         h += '</div><div class="row">';
         if (ph === 'intro') h += '<button class="btn" data-act="start">Ask question 1</button>';
         if (ph === 'write') h += '<button class="btn" data-act="vote">Show answers now</button><button class="btn ghost" data-act="more">+15 sec</button>';
         if (ph === 'vote') h += '<button class="btn" data-act="reveal">Reveal now</button><button class="btn ghost" data-act="more">+15 sec</button>';
         if (ph === 'reveal') h += last ? '<button class="btn" data-act="finish">Finish game</button><button class="btn ghost" data-act="start">One more question</button>' : '<button class="btn" data-act="start">Ask question ' + (S.round + 1) + '</button><button class="btn ghost" data-act="finish">Finish game</button>';
         h += '</div>';
-        if (ph === 'intro') h += '<p class="hint" style="margin-top:12px">Edit the questions and real answers in the Lineup tab before the party. The two of you read answers aloud and pick the best laugh. Put this screen on the TV.</p>';
+        if (ph === 'intro') h += '<p class="hint" style="margin-top:12px">' + (bdays().length ? 'Birthday people: <b>' + esc(pairName()) + '</b>. Their phones show the real answer and let them pick the best laugh; they don\'t write or vote.' : '<b>No birthday people picked.</b> Pick the two of you in the Lineup tab (Birthday Bluff settings), or you play as guests.') + ' Edit the questions and real answers there too.</p>';
         h += '</div>';
         if (ph === 'write' || ph === 'vote') h += '<div class="card"><div class="big-q">' + esc(S.q || '') + '</div>' + (ph === 'vote' && OPTS ? optionsHTML(OPTS, 'screen') : '<p>Write a fake answer that sounds true.</p>') + '</div>';
         if (ph === 'reveal' && RES && RES.round === S.round) {
           h += '<div class="card"><div class="big-q">' + esc(RES.q || '') + '</div>' + optionsHTML(RES.options, 'reveal') +
-            '<div class="h3">Best laugh (host pick, +' + c.laugh + ')</div><div class="row">' + RES.options.filter(function (o) { return o.id !== RES.realId; }).map(function (o) { return '<button class="btn sm' + (RES.laugh === o.id ? '' : ' ghost') + '" data-act="laugh" data-id="' + esc(o.id) + '">' + esc(o.text.slice(0, 28)) + '</button>'; }).join('') + '</div></div>';
+            '<div class="h3">Best laugh (' + (bdays().length ? 'birthday or host' : 'host') + ' pick, +' + c.laugh + ')</div><div class="row">' + RES.options.filter(function (o) { return o.id !== RES.realId; }).map(function (o) { return '<button class="btn sm' + (RES.laugh === o.id ? '' : ' ghost') + '" data-act="laugh" data-id="' + esc(o.id) + '">' + esc(o.text.slice(0, 28)) + '</button>'; }).join('') + '</div></div>';
+        }
+        el.innerHTML = h;
+      }
+      /* A birthday person's phone: the real answer, the room's progress, and the best-laugh pick. */
+      function renderBday() {
+        var el = ctx.playerEl, ph = S.phase, q = curQ(), h = '', g = guests().length;
+        el.dataset.k = '';
+        var tag = '<div class="hint" style="margin-bottom:8px">★ Birthday person · keep a straight face</div>';
+        if (ph === 'intro') h = '<div class="card">' + tag + '<h2>Birthday Bluff</h2><p>The guests write fake answers about you two, then try to find the real one. You see the real answer here. You don\'t write or vote this game. After each reveal, pick the fake that made you laugh most.</p></div>';
+        else if (ph === 'write') h = '<div class="card">' + tag + K.timerHTML('Guests are faking it') + '<div class="big-q">' + esc(S.q || '') + '</div><div class="opts"><div class="opt real">' + esc(q.a) + '<small>The real answer</small></div></div><p class="hint">' + Object.keys(only(FAKES)).length + ' of ' + g + ' fakes in.</p></div>';
+        else if (ph === 'vote') h = '<div class="card">' + tag + K.timerHTML('Guests are voting') + '<div class="big-q">' + esc(S.q || '') + '</div><div class="opts">' + (OPTS || []).map(function (o) { var real = norm(o.text) === norm(q.a); return '<div class="opt' + (real ? ' real' : '') + '">' + esc(o.text) + (real ? '<small>The real answer</small>' : '') + '</div>'; }).join('') + '</div><p class="hint">' + Object.keys(only(VOTES)).length + ' of ' + g + ' votes in.</p></div>';
+        else if (ph === 'reveal') {
+          if (!RES || RES.round !== S.round) h = '<div class="card">' + tag + '<h2>Counting votes</h2></div>';
+          else h = '<div class="card">' + tag + '<div class="big-q">' + esc(RES.q || '') + '</div>' + optionsHTML(RES.options, 'reveal') + '</div>' +
+            (cfg().laugh > 0 ? '<div class="card"><div class="h3">Best laugh (+' + cfg().laugh + ' ' + esc(cur) + ')</div><div class="row">' + RES.options.filter(function (o) { return o.id !== RES.realId; }).map(function (o) { return '<button class="btn sm' + (RES.laugh === o.id ? '' : ' ghost') + '" data-laugh="' + esc(o.id) + '">' + esc(o.text.slice(0, 28)) + '</button>'; }).join('') + '</div></div>' : '');
         }
         el.innerHTML = h;
       }
       function renderPlayer() {
+        if (isBday(myId)) { renderBday(); return; }
         var el = ctx.playerEl, ph = S.phase, h = '';
         if (ph === 'write') {
           var key = 'w' + S.round;
@@ -193,7 +221,7 @@
           return;
         }
         el.dataset.k = '';
-        if (ph === 'intro') h = '<div class="card"><h2>Birthday Bluff</h2><p>A question about the birthday pair goes up. Write a fake answer that sounds real. Then everyone picks the answer they think is true. You earn tickets for finding the truth and for every guest your fake fools.</p></div>';
+        if (ph === 'intro') h = '<div class="card"><h2>Birthday Bluff</h2><p>A question about ' + esc(pairName()) + ' goes up. Write a fake answer that sounds real. Then everyone picks the answer they think is true. You earn tickets for finding the truth and for every guest your fake fools.</p></div>';
         else if (ph === 'vote') h = '<div class="card">' + K.timerHTML('Which one is true?') + '<div class="big-q">' + esc(S.q || '') + '</div>' + (OPTS ? optionsHTML(OPTS, 'vote') : '') + '</div>';
         else if (ph === 'reveal') {
           if (!RES || RES.round !== S.round) h = '<div class="card"><h2>Counting votes</h2></div>';
@@ -203,7 +231,7 @@
         el.innerHTML = h;
       }
       function send() {
-        if (S.phase !== 'write' || K.timeLeft(S, now) <= 0) return;
+        if (S.phase !== 'write' || K.timeLeft(S, now) <= 0 || isBday(myId)) return;
         var v = (draft || '').trim().slice(0, 60);
         if (!v) { ctx.flash('Type an answer first.'); return; }
         if (tooClose(v, curQ().a)) { ctx.flash('Too close to the real answer. Try something else.'); return; }
@@ -215,7 +243,7 @@
       function renderTV() {
         var el = ctx.tvEl; if (!el) return;
         var c = cfg(), ph = S.phase, kick = 'Birthday Bluff' + (S.round ? ' · Question ' + S.round + ' of ' + c.rounds : ''), h = '';
-        if (ph === 'write') h = K.tvHead(kick, 'Write a fake answer on your phone', true) + '<div class="tv-q">' + esc(S.q || '') + '</div><p class="tv-note">' + Object.keys(FAKES).length + ' of ' + players().length + ' answers in.</p>';
+        if (ph === 'write') h = K.tvHead(kick, 'Write a fake answer on your phone', true) + '<div class="tv-q">' + esc(S.q || '') + '</div><p class="tv-note">' + Object.keys(only(FAKES)).length + ' of ' + guests().length + ' answers in.</p>';
         else if (ph === 'vote') h = K.tvHead(kick, 'Which one is true?', true) + '<div class="tv-q">' + esc(S.q || '') + '</div><div class="tv-opts">' + (OPTS || []).map(function (o) { return '<div class="tv-opt">' + esc(o.text) + '</div>'; }).join('') + '</div>';
         else if (ph === 'reveal' && RES && RES.round === S.round) {
           h = K.tvHead(kick, 'The truth', false) + '<div class="tv-q">' + esc(RES.q || '') + '</div><div class="tv-opts">' + RES.options.map(function (o) {
@@ -223,13 +251,16 @@
             return '<div class="tv-opt' + (real ? ' real' : '') + '">' + esc(o.text) + (RES.laugh === o.id ? ' 😂' : '') + '<small>' + (real ? 'The real answer' : 'by ' + esc((o.authors || []).map(nameOf).join(', '))) + ' · ' + (voters.length ? esc(voters.join(', ')) : 'nobody') + '</small></div>';
           }).join('') + '</div>';
           h = K.tvRoundStandings(ctx, 'bluff:' + ctx.run + ':' + RES.round, kick, RES.pts, L.render) || h;
-        } else h = K.tvHead(kick, 'Birthday Bluff', false) + '<p class="tv-lede">A question about the birthday pair goes up. Write a fake answer that sounds real, then pick the answer you think is true. Tickets for finding the truth, and for every guest your fake fools.</p>';
+        } else h = K.tvHead(kick, 'Birthday Bluff', false) + '<p class="tv-lede">A question about ' + esc(pairName()) + ' goes up. Write a fake answer that sounds real, then pick the answer you think is true. Tickets for finding the truth, and for every guest your fake fools.</p>';
         el.innerHTML = h;
       }
 
       var L = K.loop(ctx, function () { return S; }, function () { renderHost(); renderPlayer(); }, onExpire, renderTV);
       ctx.playerEl.addEventListener('click', function (e) {
         if (e.target.closest('[data-sent]')) { send(); return; }
+        var lb = e.target.closest('[data-laugh]');
+        if (lb) { if (S.phase === 'reveal' && isBday(myId)) db.doc('laugh/r' + S.round).set(RES && RES.laugh === lb.dataset.laugh ? '' : lb.dataset.laugh).catch(function () { ctx.flash('Your pick did not save. Tap again.'); }); return; }
+        if (isBday(myId)) return;
         var b = e.target.closest('[data-opt]'); if (!b || b.disabled || S.phase !== 'vote' || K.timeLeft(S, now) <= 0) return;
         VOTES[myId] = b.dataset.opt; L.render();
         db.doc('votes/r' + S.round + '/' + myId).set(b.dataset.opt).catch(function () { ctx.flash('Your vote did not save. Tap again.'); });
@@ -248,7 +279,13 @@
         db.doc('options/r' + r).onSnapshot(function (s) { if (subR !== r) return; OPTS = s.exists ? (s.data() || []).filter(Boolean) : null; L.render(); });
         db.collection('votes/r' + r).onSnapshot(function (s) { if (subR !== r) return; var v = {}; s.docs.forEach(function (d) { v[d.id] = d.data(); }); VOTES = v; L.render(); });
         db.doc('fakes/r' + r + '/' + myId).onSnapshot(function (s) { if (subR !== r) return; if (s.exists) FAKES_MINE = s.data() || ''; L.render(); });
-        if (isHost || ctx.tvEl) db.collection('fakes/r' + r).onSnapshot(function (s) { if (subR !== r) return; var f = {}; s.docs.forEach(function (d) { f[d.id] = d.data(); }); FAKES = f; L.render(); });
+        // the host screen applies a birthday person's best-laugh pick
+        if (isHost) db.doc('laugh/r' + r).onSnapshot(function (s) {
+          if (subR !== r || !s.exists || !ctx.leads()) return;
+          var id = s.data() || '';
+          if (S.phase === 'reveal' && S.round === r && RES && RES.round === r && (RES.laugh || '') !== id) reveal(id);
+        });
+        if (isHost || ctx.tvEl || isBday(myId)) db.collection('fakes/r' + r).onSnapshot(function (s) { if (subR !== r) return; var f = {}; s.docs.forEach(function (d) { f[d.id] = d.data(); }); FAKES = f; L.render(); });
       }
       db.doc('state').onSnapshot(function (s) { S = s.exists ? s.data() : { phase: 'intro', round: 0 }; if (S.round) watchRound(S.round); L.render(); });
       db.doc('result').onSnapshot(function (s) { RES = s.exists ? s.data() : null; if (RES) { RES.options = (RES.options || []).filter(Boolean); RES.options.forEach(function (o) { o.authors = o.authors || []; }); RES.votes = RES.votes || {}; RES.pts = RES.pts || {}; } L.render(); });

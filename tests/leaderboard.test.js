@@ -35,3 +35,37 @@ test('final reveal hides from the top', () => {
   assert.strictEqual(hiddenCount(6, { on: true, shown: 9 }), 0);
   assert.strictEqual(hiddenCount(6, { on: false, shown: 0 }), 0);
 });
+
+test('reorder: moves count columns and rows from the new place back to the old one', () => {
+  const B = require('../core/board.js');
+  const pl = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
+  const prev = B.gameRows(pl, { a: 5, b: 3, c: 1 });
+  const rows = B.gameRows(pl, { a: 5, b: 3, c: 9 });
+  assert.deepStrictEqual(rows.map(r => r.id), ['c', 'a', 'b']);
+  assert.deepStrictEqual(B.moves(prev, rows), { c: [0, 2, 2], a: [0, -1, -1], b: [0, -1, -1] });
+  // ten guests: two columns of five, so moving from the bottom of column 2 to the top of column 1
+  const ten = 'abcdefghij'.split('').map(id => ({ id, name: id }));
+  const p10 = B.gameRows(ten, { a: 10, b: 9, c: 8, d: 7, e: 6, f: 5, g: 4, h: 3, i: 2, j: 1 });
+  const r10 = B.gameRows(ten, { a: 10, b: 9, c: 8, d: 7, e: 6, f: 5, g: 4, h: 3, i: 2, j: 20 });
+  assert.deepStrictEqual(B.moves(p10, r10).j, [1, 4, 9]);
+  assert.deepStrictEqual(B.moves(p10, r10).e, [-1, 4, -1]); // now top of column 2, came from the bottom of column 1
+});
+
+test('reorder: nothing to move from after a first round; old places and totals before the move', () => {
+  const B = require('../core/board.js');
+  const pl = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }];
+  assert.strictEqual(B.hasStandings(B.gameRows(pl, {})), false);
+  const prev = B.gameRows(pl, { a: 4, b: 2 }), rows = B.gameRows(pl, { a: 4, b: 7 }, { b: 'Full house' });
+  assert.strictEqual(B.hasStandings(prev), true);
+  const f0 = B.reorderFrame(prev, rows, 0);
+  assert.strictEqual(f0.phase, 'before');
+  assert.deepStrictEqual(f0.rows.map(r => [r.id, r.rank, r.total]), [['b', 2, 2], ['a', 1, 4]]);
+  assert.deepStrictEqual(f0.rows[0].tags, []);
+  const html = B.html(f0.rows, { move: f0.move, delay: f0.delay });
+  assert.match(html, /class="p2 mv up" data-id="b" style="--dx0:0;--dy0:1;--di:1;animation-delay:1800ms"/);
+  const f1 = B.reorderFrame(prev, rows, B.REORDER.hold + 100);
+  assert.strictEqual(f1.phase, 'move');
+  assert.strictEqual(f1.rows[0].total, 7);
+  assert.strictEqual(f1.delay, -100);
+  assert.strictEqual(B.reorderFrame(prev, rows, 99999).phase, 'done');
+});

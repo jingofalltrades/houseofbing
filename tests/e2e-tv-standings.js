@@ -114,15 +114,28 @@ const BOTS = Number(process.env.BOTS) || 12, N = BOTS + 1; // bots plus one gues
       if (g === 1) await ph.screenshot({ path: path.join(OUT, 'tvs-phone-round.png'), fullPage: true });
       await tv.screenshot({ path: path.join(OUT, 'tvs-round-' + g + '.png') });
     }
-    // end the game: the overall board animates in (rows start hidden, then all show)
+    // end the game. After the first game the overall board animates in (rows start hidden, then all show);
+    // after that it starts from the standings before this game and slides everyone to their new place.
     const fin = await host.$('#game-host [data-act=finish]');
     if (fin && await fin.isVisible()) await fin.click(); else await host.click('[data-act=end-game]');
     await tv.waitForSelector('#tv-shell .tv-board');
     await tv.waitForTimeout(250);
     const h0 = await hiddenRows();
-    if (!h0) fail(title + ': overall board did not start hidden');
-    await tv.waitForTimeout(2200); await tv.screenshot({ path: path.join(OUT, 'tvs-between-mid-' + g + '.png') });
-    await tv.waitForTimeout(5000);
+    const board = () => tv.$$eval('#tv-shell .board li', els => els.map(li => li.dataset.id + ':' + li.querySelector('.tot').firstChild.textContent).join(' '));
+    if (g === 0) { if (!h0) fail(title + ': overall board did not start hidden'); }
+    else {
+      const before = await board(), mv = await tv.$$eval('#tv-shell .board li.mv', e => e.length), badges = await tv.$$eval('#tv-shell .board .delta', e => e.length);
+      if (h0) fail(title + ': overall board hid ' + h0 + ' rows instead of starting from the last standings');
+      if (badges) fail(title + ': +N badges before the move');
+      await tv.screenshot({ path: path.join(OUT, 'tvs-between-before-' + g + '.png') });
+      await tv.waitForTimeout(2100); await tv.screenshot({ path: path.join(OUT, 'tvs-between-moving-' + g + '.png') });
+      await tv.waitForTimeout(1500);
+      const after = await board();
+      if (before === after) fail(title + ': overall board did not change from the last standings');
+      console.log(title, 'overall board reorders ·', mv, 'rows moved');
+    }
+    if (g === 0) { await tv.waitForTimeout(2200); await tv.screenshot({ path: path.join(OUT, 'tvs-between-mid-' + g + '.png') }); }
+    await tv.waitForTimeout(g === 0 ? 5000 : 1500);
     const h1 = await hiddenRows(), n1 = await boardRows(), deltas = await tv.$$eval('#tv-shell .board .delta', e => e.length);
     if (h1 || n1 !== N) fail(title + ': overall board after animation hidden ' + h1 + ' rows ' + n1);
     await fits(title + ' overall board', '#tv .tv-board .board li', '.tot');

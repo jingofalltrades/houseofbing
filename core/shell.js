@@ -442,10 +442,23 @@
   function tvBoardHTML(rows, opts) { return '<div class="tv-board">' + BOARD.html(rows, Object.assign({ face: boardFace, currency: CURRENCY, empty: 'No players yet' }, opts || {})) + '</div>'; }
   // One game's standings: pts = { id: tickets from this game } (defaults to what the game reported),
   // gain = { id: tickets this round } shown as +N, detail = { id: 'text under the name' }.
+  // After the first round, the board starts from the last round's standings and slides everyone to their new place.
   function tvGameBoard(o) {
     o = o || {};
-    var pts = o.pts || (RUN && SC.games && SC.games[RUN.run]) || {};
-    return tvBoardHTML(BOARD.gameRows(PL, pts, o.detail), { delta: o.gain || {} });
+    var pts = o.pts || (RUN && SC.games && SC.games[RUN.run]) || {}, gain = o.gain || {}, rows = BOARD.gameRows(PL, pts, o.detail);
+    var was = {}, ok = true;
+    PL.forEach(function (p) { was[p.id] = (Number(pts[p.id]) || 0) - (Number(gain[p.id]) || 0); if (was[p.id] < 0) ok = false; });
+    var prev = BOARD.gameRows(PL, was);
+    if (!ok || !BOARD.hasStandings(prev)) return tvBoardHTML(rows, { delta: gain });
+    var redraw = RUN && RUN.tvRedraw;
+    return tvReorderHTML('gb:' + (RUN ? RUN.run : '') + ':' + JSON.stringify(gain), prev, rows, gain, function () { if (redraw) redraw(); });
+  }
+  /* The board reordering, timed from when the TV first drew it (key): the old standings hold for a beat,
+     then rows slide to their new places and the totals, places and +N switch to the new ones. */
+  function tvReorderHTML(key, prev, rows, delta, redraw) {
+    if (!BEATS[key]) { BEATS[key] = _dn(); setTimeout(redraw, BOARD.REORDER.hold + 30); }
+    var f = BOARD.reorderFrame(prev, rows, _dn() - BEATS[key]);
+    return tvBoardHTML(f.rows, { move: f.phase === 'done' ? null : f.move, delay: f.delay, delta: f.phase === 'before' ? {} : delta });
   }
   /* Beats on the TV: true once ms have passed since the TV first asked about key. The game's
      redraw runs when the time is up, and again when scores change. Used to show a round's
@@ -458,9 +471,14 @@
     if (!BEATS[key]) { BEATS[key] = _dn(); if (redraw) setTimeout(redraw, ms + 30); }
     return _dn() - BEATS[key] >= ms;
   }
-  // The overall board animating in: rows start hidden and appear from last place up.
+  // The overall board between games. After the first game it starts from the standings before this game and
+  // slides everyone to their new place; otherwise (and at the end) rows start hidden and appear from last place up.
   function tvOverallHTML(key) {
     var rows = BOARD.standings(PL, SC, {}), n = rows.length;
+    if (NS.mode !== 'end') {
+      var prev = BOARD.standings(PL, scoresBefore(NS.run, NS.key), {});
+      if (BOARD.hasStandings(prev)) return tvReorderHTML(key, prev, rows, overallDelta(), sched);
+    }
     if (!BEATS[key]) BEATS[key] = _dn();
     var hid, fresh = true;
     if (NS.mode === 'end' && (RV.on || RV.all)) hid = BOARD.hiddenCount(n, RV);
@@ -472,13 +490,20 @@
     }
     // the row that just appeared slides in; once everyone is shown nothing animates on later redraws
     var just = fresh && hid < n && rows[hid] ? rows[hid].id : null;
-    var delta = {};
-    if (NS.mode !== 'end') {
-      var g = (SC.games && SC.games[NS.run]) || {}, wg = wagerGains(NS.key);
-      for (var id in g) if (g[id]) delta[id] = g[id];
-      for (var w in wg) if (wg[w]) delta[w] = (delta[w] || 0) + wg[w]; // a Double or Safe bet on this game paid out too
-    }
-    return tvBoardHTML(rows, { hidden: hid, just: just, delta: delta });
+    return tvBoardHTML(rows, { hidden: hid, just: just, delta: NS.mode !== 'end' ? overallDelta() : {} });
+  }
+  // +N on the overall board: this game's tickets, plus a Double or Safe bet on this game that paid out
+  function overallDelta() {
+    var delta = {}, g = (SC.games && SC.games[NS.run]) || {}, wg = wagerGains(NS.key);
+    for (var id in g) if (g[id]) delta[id] = g[id];
+    for (var w in wg) if (wg[w]) delta[w] = (delta[w] || 0) + wg[w];
+    return delta;
+  }
+  // night/scores without the game that just ended (and any wager it settled)
+  function scoresBefore(run, key) {
+    var G = {}, src = SC.games || {}, R = SC.runs || {};
+    for (var r in src) if (r !== run && !(R[r] && R[r].wager && R[r].wager.target === key)) G[r] = src[r];
+    return { games: G, runs: R, adj: SC.adj || {} };
   }
 
   // this phone's player goes on Your rooms (start page), with the room's host code to spot a reused room code

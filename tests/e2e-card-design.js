@@ -51,17 +51,17 @@ const label = c => (NAMES[c[0]] || c[0]) + ' of ' + SUITS[c[1]];
     await tv.goto('http://app.test/index.html?room=' + ROOM + '&tv=1');
     await tv.waitForSelector('.tv-guest');
 
-    // Lineup tab: Memory Poker's settings have a Card design select, Simple by default
+    // Lineup tab: Memory Poker's settings have a Card design select, Standard by default
     await host.click('[data-sub=lineup]');
     const det = 'details:has(select[data-field=cardStyle])';
     await host.waitForSelector(det, { state: 'attached' });
     await host.click(det + ' summary');
     const sel = det + ' select[data-field=cardStyle]';
-    if (await host.$eval(sel, s => s.value) !== 'simple') fail('Card design does not default to Simple');
-    if (style === 'standard') {
-      await host.selectOption(sel, 'standard'); await host.waitForTimeout(400);
+    if (await host.$eval(sel, s => s.value) !== 'standard') fail('Card design does not default to Standard');
+    if (style === 'simple') {
+      await host.selectOption(sel, 'simple'); await host.waitForTimeout(400);
       const saved = await host.evaluate(r => firebase.database().ref('rooms/' + r + '/night/plan').once('value').then(s => s.val().items.find(i => i.game === 'memory-poker').settings.cardStyle), ROOM);
-      if (saved !== 'standard') fail('Lineup select did not save cardStyle: ' + saved);
+      if (saved !== 'simple') fail('Lineup select did not save cardStyle: ' + saved);
     }
 
     // intro: the deal scene uses the same design

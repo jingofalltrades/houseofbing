@@ -7,7 +7,7 @@
   'use strict';
   var LET = 'ABCDEFGHIJKLMNOP', RANKS = '23456789TJQKA', SYM = { S: '♠', H: '♥', D: '♦', C: '♣' };
   var HAND = ['High card', 'One pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'];
-  var DEFAULTS = { cardCount: 8, memorizeSec: 20, pickSec: 30, rounds: 3, handPoints: '0,2,4,6,8,10,12,15,20', placements: '1', participation: 0, noPick: 0, perfect: 1, lettersEarly: false, cardStyle: 'simple' };
+  var DEFAULTS = { cardCount: 8, memorizeSec: 20, pickSec: 30, rounds: 3, handPoints: '0,2,4,6,8,10,12,15,20', placements: '1', participation: 0, noPick: 0, perfect: 1, lettersEarly: false, cardStyle: 'standard' };
 
   /* ---------- poker and scoring (pure) ---------- */
   function parse(c) { return { r: RANKS.indexOf(c[0]) + 2, s: c[1] }; }
@@ -128,7 +128,7 @@
       { key: 'noPick', label: 'Points for no pick', type: 'number', min: -99, max: 99 },
       { key: 'perfect', label: 'Bonus for the best possible pair', type: 'number', min: -99, max: 99 },
       { key: 'lettersEarly', label: 'Show letters while memorizing', type: 'checkbox' },
-      { key: 'cardStyle', label: 'Card design', type: 'select', options: [{ v: 'simple', label: 'Simple: big rank and one suit' }, { v: 'standard', label: 'Standard: pips and face cards' }], hint: 'Applies on the TV, phones and the intro.' }
+      { key: 'cardStyle', label: 'Card design', type: 'select', options: [{ v: 'standard', label: 'Standard: pips and face cards' }, { v: 'simple', label: 'Simple: big rank and one suit' }], hint: 'Applies on the TV, phones and the intro.' }
     ],
     create: function (ctx) {
       var db = ctx.db, esc = ctx.esc, now = ctx.now, isHost = ctx.isHost, myId = ctx.myId, cur = ctx.currency || 'tickets';
@@ -139,7 +139,7 @@
         var s = ctx.settings(), n = function (v, d, lo, hi) { v = parseInt(v, 10); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; };
         return {
           cardCount: n(s.cardCount, 8, 4, 16), memorizeSec: n(s.memorizeSec, 20, 3, 120), pickSec: n(s.pickSec, 30, 5, 180), rounds: n(s.rounds, 3, 1, 20),
-          handPoints: parseHandPoints(s.handPoints), placements: parsePlacements(s.placements), participation: +s.participation || 0, noPick: +s.noPick || 0, perfect: +s.perfect || 0, lettersEarly: !!s.lettersEarly, cardStyle: s.cardStyle === 'standard' ? 'standard' : 'simple'
+          handPoints: parseHandPoints(s.handPoints), placements: parsePlacements(s.placements), participation: +s.participation || 0, noPick: +s.noPick || 0, perfect: +s.perfect || 0, lettersEarly: !!s.lettersEarly, cardStyle: s.cardStyle === 'simple' ? 'simple' : 'standard'
         };
       }
       var timeLeft = function () { return S.endsAt ? Math.max(0, Math.ceil((S.endsAt - now()) / 1000)) : 0; };
@@ -241,7 +241,7 @@
         var chips = '';
         if (ph === 'lobby' || ph === 'reveal') {
           chips = '<div class="row" style="margin-top:12px"><span class="hint">Cards next round</span>' + [8, 12, 16].map(function (n) { return '<button class="btn sm' + (c.cardCount === n ? '' : ' ghost') + '" data-act="cards" data-n="' + n + '">' + n + (n === 16 ? ' · sudden death' : '') + '</button>'; }).join('') + '</div>' +
-            '<div class="row" style="margin-top:8px"><span class="hint">Card design</span>' + [['simple', 'Simple'], ['standard', 'Standard']].map(function (d) { return '<button class="btn sm' + (c.cardStyle === d[0] ? '' : ' ghost') + '" data-act="design" data-v="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div>';
+            '<div class="row" style="margin-top:8px"><span class="hint">Card design</span>' + [['standard', 'Standard'], ['simple', 'Simple']].map(function (d) { return '<button class="btn sm' + (c.cardStyle === d[0] ? '' : ' ghost') + '" data-act="design" data-v="' + d[0] + '">' + d[1] + '</button>'; }).join('') + '</div>';
         }
         var h = '<div class="card"><div class="timerhead"><span class="lab">' + names[ph] + '</span>' + (timed ? '<span class="big" data-timer></span>' : '') + '</div>' + (timed ? '<div class="tbar"><i></i></div>' : '') +
           '<div class="stat" style="margin:8px 0 14px"><div><b>' + (S.round || 0) + '</b> <span>of ' + c.rounds + ' rounds</span></div>' + (ph === 'pick' ? '<div><b>' + picked.length + '</b> <span>picked, ' + locked + ' locked</span></div>' : '') + '</div><div class="row">' + btns + '</div>' + chips +

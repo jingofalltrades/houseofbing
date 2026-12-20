@@ -46,5 +46,5 @@ test('the intro explainer draws standard cards when the game is set to Standard'
 });
 
 test('Memory Poker defaults to the simple design', () => {
-  assert.equal(require('../games/memory-poker.js').DEFAULTS.cardStyle, 'simple');
+  assert.equal(require('../games/memory-poker.js').DEFAULTS.cardStyle, 'standard');
 });

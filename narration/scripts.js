@@ -64,12 +64,12 @@
     ]
   };
 
-  /* Values: rounds, chainSize, drawSec, guessSec, participation, favorite, match */
+  /* Values: rounds, chainSize, books, drawSec, guessSec, participation, favorite, match */
   N['sketch-relay'] = {
     lines: [
       { id: 'open', say: 'Players. Your next game is... Sketch Relay.', show: 'title' },
       { id: 'premise', say: 'A message passed from hand to hand never arrives as it left. Tonight, you will watch it fall apart.' },
-      { id: 'chains', say: 'You will be split into chains of about {chainSize}. Each of you receives a secret prompt. You have {drawSec|second} to draw it.', show: 'steps' },
+      { id: 'chains', say: 'You will be split into chains of about {chainSize}. In each chain, {books|player} {booksVerb} a secret prompt. You have {drawSec|second} to draw it.', show: 'steps' },
       { id: 'pass', say: 'Your drawing passes to the next player, who must guess what it is, in {guessSec|second}. That guess passes on, to be drawn again.', show: 'steps' },
       { id: 'cycle', say: 'Draw. Guess. Draw. Guess. Until the chain is complete.', show: 'steps' },
       { id: 'reveal', say: 'Then every chain is revealed on the screen, step by step. From prompt... to ruin.', show: 'steps' },

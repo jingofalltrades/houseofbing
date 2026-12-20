@@ -36,6 +36,36 @@ test('Sketch Relay: every book visits each chain member once and starts with its
   assert.deepStrictEqual(relay.makeChains([...Array(20)].map((_, i) => i), 5).map(c => c.length), [5, 5, 5, 5]);
 });
 
+test('Sketch Relay: books per chain keep everyone busy and cut the playback', () => {
+  for (const per of [1, 2, 3]) for (const n of [2, 3, 4, 5, 7, 12, 15, 20]) {
+    const ids = [...Array(n)].map((_, i) => 'p' + i), ch = relay.makeChains(ids, 5);
+    let books = 0;
+    for (const c of ch) {
+      const owners = relay.ownersOf(c, per), steps = relay.stepsFor(c.length, per);
+      books += owners.length;
+      assert.strictEqual(owners.length, Math.min(per, c.length));
+      const worked = new Set();
+      for (let s = 0; s < steps; s++) {
+        const held = c.map(p => relay.bookFor(ch, p, s, per)).filter(Boolean);
+        assert.strictEqual(new Set(held).size, held.length, 'one player per book per step');
+        assert.strictEqual(held.length, owners.length, 'every book is with someone');
+        c.forEach(p => { if (relay.bookFor(ch, p, s, per)) worked.add(p); });
+      }
+      for (const o of owners) {
+        assert.strictEqual(relay.bookFor(ch, o, 0, per), o, 'owner draws first');
+        const by = []; for (let s = 0; s < steps; s++) by.push(c.find(p => relay.bookFor(ch, p, s, per) === o));
+        assert.strictEqual(new Set(by).size, by.length, 'nobody gets the same book twice');
+      }
+      if (c.length > 1) assert.strictEqual(worked.size, c.length, 'everyone gets a turn (n=' + n + ', per=' + per + ')');
+    }
+    if (n === 15 && per === 2) assert.strictEqual(books, 6);
+    if (n === 20 && per === 2) assert.strictEqual(books, 8);
+  }
+  // plans from before the setting: one book per player
+  const ch = relay.makeChains(['a', 'b', 'c', 'd'], 5);
+  assert.deepStrictEqual(relay.ownersOf(ch[0]), ch[0]);
+});
+
 test('Sketch Relay: favorites, participation and matches', () => {
   const E = { a_0: { by: 'a', kind: 'draw', data: 'x' }, a_1: { by: 'b', kind: 'guess', data: 'y' }, b_0: { by: 'b', kind: 'draw', data: 'x' } };
   const pts = relay.scoreRound([['a', 'b', 'c', 'd']], E, { c: { c0: 'a_1' }, d: { c0: 'a_1' }, b: { c0: 'a_1' } }, { a: true }, relay.DEFAULTS);

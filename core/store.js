@@ -78,6 +78,11 @@
         if (!/^[A-Z0-9]{1,6}$/.test(code || '')) return Promise.reject(new Error('bad room code'));
         return rdb.ref('rooms/' + code).remove();
       },
+      // writes a whole room in one go (playtest.html makes throwaway rooms this way)
+      seedRoom: function (code, data) {
+        if (!/^[A-Z0-9]{1,6}$/.test(code || '')) return Promise.reject(new Error('bad room code'));
+        return rdb.ref('rooms/' + code).set(clean(data));
+      },
       onOffset: function (cb) {
         rdb.ref('.info/serverTimeOffset').on('value', function (s) { cb(s.val() || 0); });
       }

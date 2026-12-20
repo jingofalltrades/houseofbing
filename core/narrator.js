@@ -38,7 +38,7 @@
       return f;
     },
     'sketch-relay': function (s) {
-      var f = { rounds: int(s.rounds, 1), chainSize: int(s.chainSize, 5), drawSec: int(s.drawSec, 60), guessSec: int(s.guessSec, 25), participation: int(s.participation, 1), favorite: int(s.favorite, 3), match: int(s.match, 1) };
+      var f = { rounds: int(s.rounds, 1), chainSize: int(s.chainSize, 5), drawSec: int(s.drawSec, 90), guessSec: int(s.guessSec, 25), participation: int(s.participation, 1), favorite: int(s.favorite, 3), match: int(s.match, 1) };
       f.rows = [['Taking part', plus(f.participation)], ['Favorite step in a chain', plus(f.favorite)]];
       if (f.match) f.rows.push(['Chain ends on its prompt, each member', plus(f.match)]);
       return f;

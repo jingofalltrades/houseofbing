@@ -4,7 +4,7 @@
 (function () {
   'use strict';
   var DEFAULTS = {
-    rounds: 1, chainSize: 5, drawSec: 60, guessSec: 25, participation: 1, favorite: 3, match: 1,
+    rounds: 1, chainSize: 5, drawSec: 90, guessSec: 25, participation: 1, favorite: 3, match: 1,
     prompts: 'A cat running for mayor\nDinosaur at a birthday party\nA very nervous ghost\nGrandma on a skateboard\nThe world\'s worst haircut\nA shark at a job interview\nKaraoke gone wrong\nA wedding on the moon\nA penguin stuck in traffic\nA pizza that is too hot\nA snowman on vacation\nA dog doing taxes\nBreakdancing robot\nA cake that fights back\nA cow in a hot air balloon\nAn octopus doing the dishes\nA tiny horse with a big hat\nA superhero who is afraid of birds\nA very fancy hot dog\nA banana slipping on a person\nA giraffe at the dentist\nA disco ball falling in love\nA vampire at the beach\nA chicken crossing a very busy road'
   };
   var BOT_GUESSES = ['a sad potato', 'grandpa', 'a boat?', 'birthday chaos', 'two cats fighting', 'spaghetti monster', 'the moon', 'a dancing tree', 'my landlord', 'a very large egg'];
@@ -58,7 +58,7 @@
     settings: [
       { key: 'rounds', label: 'Rounds', type: 'number', min: 1, max: 5, presets: [1, 2] },
       { key: 'chainSize', label: 'Players per chain', type: 'number', min: 2, max: 10, presets: [4, 5, 6] },
-      { key: 'drawSec', label: 'Draw seconds', type: 'number', min: 10, max: 180, presets: [45, 60] },
+      { key: 'drawSec', label: 'Draw seconds', type: 'number', min: 10, max: 180, presets: [60, 90] },
       { key: 'guessSec', label: 'Guess seconds', type: 'number', min: 5, max: 90 },
       { key: 'participation', label: 'Tickets for taking part', type: 'number', min: 0, max: 10 },
       { key: 'favorite', label: 'Tickets for the favorite step in each chain', type: 'number', min: 0, max: 20 },
@@ -72,7 +72,7 @@
 
       function cfg() {
         var s = ctx.settings(), pr = K.lines(s.prompts);
-        return { rounds: K.int(s.rounds, 1, 1, 5), chainSize: K.int(s.chainSize, 5, 2, 10), drawSec: K.int(s.drawSec, 60, 10, 180), guessSec: K.int(s.guessSec, 25, 5, 90), participation: K.int(s.participation, 1, 0, 10), favorite: K.int(s.favorite, 3, 0, 20), match: K.int(s.match, 1, 0, 10), prompts: pr.length ? pr : K.lines(DEFAULTS.prompts) };
+        return { rounds: K.int(s.rounds, 1, 1, 5), chainSize: K.int(s.chainSize, 5, 2, 10), drawSec: K.int(s.drawSec, 90, 10, 180), guessSec: K.int(s.guessSec, 25, 5, 90), participation: K.int(s.participation, 1, 0, 10), favorite: K.int(s.favorite, 3, 0, 20), match: K.int(s.match, 1, 0, 10), prompts: pr.length ? pr : K.lines(DEFAULTS.prompts) };
       }
       var players = function () { return ctx.players(); };
       var nameOf = function (id) { var p = players().find(function (x) { return x.id === id; }); return p ? p.name : 'Someone'; };

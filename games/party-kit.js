@@ -50,13 +50,23 @@
     cv.addEventListener('pointermove', function (e) { if (!cur) return; e.preventDefault(); cur.push(pos(e)); paint(); });
     var up = function () { if (!cur) return; cur = null; save(); };
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', up);
+    // iPhone/iPad: a long press or double tap on the pad selects the whole card
+    // (blue box, magnifier, copy menu) and breaks the stroke. Touches on the pad
+    // only ever draw, and the page cannot select while a finger is on it.
+    var padEl = host.querySelector('.pad'), root = document.documentElement;
+    var stop = function (e) { if (e.cancelable) e.preventDefault(); };
+    padEl.addEventListener('touchstart', function (e) { stop(e); root.classList.add('pad-drawing'); }, { passive: false });
+    padEl.addEventListener('touchmove', stop, { passive: false });
+    var lift = function () { root.classList.remove('pad-drawing'); };
+    padEl.addEventListener('touchend', lift); padEl.addEventListener('touchcancel', lift);
+    ['selectstart', 'contextmenu', 'dblclick', 'gesturestart'].forEach(function (ev) { padEl.addEventListener(ev, stop); });
     host.addEventListener('click', function (e) {
       var b = e.target.closest('[data-pad]'); if (!b) return;
       if (b.dataset.pad === 'undo') strokes.pop(); else strokes = [];
       paint(); save();
     });
     paint();
-    return { destroy: function () { dead = true; clearTimeout(t); }, empty: function () { return !strokes.length; } };
+    return { destroy: function () { dead = true; clearTimeout(t); lift(); }, empty: function () { return !strokes.length; } };
   };
 
   /* Random squiggles for bots. */

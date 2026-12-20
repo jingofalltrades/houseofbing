@@ -808,6 +808,14 @@
     if (f.type === 'textarea') return '<div class="wide"><label for="' + id + '">' + esc(f.label) + '</label><textarea id="' + id + '" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-type="textarea"' + (f.placeholder ? ' placeholder="' + esc(f.placeholder) + '"' : '') + '>' + esc(v) + '</textarea>' + (f.hint ? '<p class="hint">' + esc(f.hint) + '</p>' : '') + '</div>';
     if (f.type === 'select') return '<div class="wide"><label for="' + id + '">' + esc(f.label) + '</label><select id="' + id + '" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-type="select">' +
       (f.options || []).map(function (o) { return '<option value="' + esc(o.v) + '"' + (String(v) === String(o.v) ? ' selected' : '') + '>' + esc(o.label) + '</option>'; }).join('') + '</select>' + (f.hint ? '<p class="hint">' + esc(f.hint) + '</p>' : '') + '</div>';
+    // players: tap guests (guest list and joined) to pick up to f.max; saved as comma-separated ids
+    if (f.type === 'players') {
+      var picked = String(v || '').split(',').filter(Boolean), all = PL.concat(ROSTER).filter(function (p) { return !p.bot || picked.indexOf(p.id) >= 0; });
+      all.sort(function (a, b) { return String(a.name || '').localeCompare(String(b.name || '')); });
+      return '<div class="wide"><label>' + esc(f.label) + (f.max ? ' <span class="hint">(' + picked.filter(function (id) { return all.some(function (p) { return p.id === id; }); }).length + ' of ' + f.max + ')</span>' : '') + '</label><div class="row" style="margin-top:6px">' +
+        (all.map(function (p) { var on = picked.indexOf(p.id) >= 0; return '<button class="btn sm' + (on ? '' : ' ghost') + '" data-act="pick-player" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-id="' + esc(p.id) + '" data-max="' + (f.max || 0) + '" aria-pressed="' + on + '">' + (on ? '★ ' : '') + esc(p.name || 'Guest') + '</button>'; }).join('') || '<span class="hint">Add guests on the guest list first.</span>') +
+        '</div>' + (f.hint ? '<p class="hint">' + esc(f.hint) + '</p>' : '') + '</div>';
+    }
     if (f.type === 'checkbox') return '<label class="check wide"><input type="checkbox" id="' + id + '" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '"' + (v ? ' checked' : '') + '> ' + esc(f.label) + '</label>';
     var pre = (f.presets || []).map(function (n) { return '<button class="btn sm' + (+v === n ? '' : ' ghost') + '" data-act="preset" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-v="' + n + '">' + n + '</button>'; }).join('');
     return '<div class="' + (f.type === 'text' ? 'wide' : '') + '"><label for="' + id + '">' + esc(f.label) + '</label><input id="' + id + '" type="' + (f.type === 'number' ? 'number' : 'text') + '"' + (f.min != null ? ' min="' + f.min + '"' : '') + (f.max != null ? ' max="' + f.max + '"' : '') + ' value="' + esc(v) + '" data-item="' + esc(it.key) + '" data-field="' + esc(f.key) + '" data-type="' + f.type + '">' + (pre ? '<div class="row" style="margin-top:6px">' + pre + '</div>' : '') + '</div>';
@@ -928,6 +936,14 @@
     });
     else if (a === 'add-story') editPlan(function (p) { p.items.push({ key: 'k' + rid(), type: 'story', enabled: true, title: 'Interlude', text: 'Write what the room reads here.' }); });
     else if (a === 'preset') editPlan(function (p) { var it = p.items.find(function (x) { return x.key === b.dataset.item; }); if (it) { it.settings = it.settings || {}; it.settings[b.dataset.field] = +b.dataset.v; } });
+    else if (a === 'pick-player') editPlan(function (p) {
+      var it = p.items.find(function (x) { return x.key === b.dataset.item; }); if (!it) return;
+      it.settings = it.settings || {};
+      var f = b.dataset.field, id = b.dataset.id, max = +b.dataset.max || 0, cur = String(it.settings[f] || '').split(',').filter(Boolean);
+      if (cur.indexOf(id) >= 0) cur = cur.filter(function (x) { return x !== id; });
+      else { cur.push(id); if (max && cur.length > max) cur = cur.slice(cur.length - max); }
+      it.settings[f] = cur.join(',');
+    });
     else if (a === 'adj') adjust(b.dataset.id, +b.dataset.d);
     else if (a === 'rm') removePlayer(key);
     else if (a === 'release') enq(function () { return releaseClaim(key); });

@@ -84,6 +84,14 @@ test('Birthday Bluff: options merge duplicate fakes, drop ones too close to the 
   assert.ok(!bluff.tooClose('Berlin', 'Paris'));
 });
 
+test('Birthday Bluff: birthday people come from the setting, and their votes never score', () => {
+  assert.deepStrictEqual(bluff.birthdayIds('a, b,a,zz', P(['a', 'b', 'c'])), ['a', 'b'], 'dedupes and drops people not playing');
+  assert.deepStrictEqual(bluff.birthdayIds('', P(['a'])), []);
+  const opts = [{ id: 'o0', text: 'Rome', authors: ['c'] }, { id: 'o1', text: 'Paris', authors: [] }];
+  const pts = bluff.scoreRound(P(['a', 'b', 'c', 'd']), opts, 'o1', { a: 'o1', b: 'o0', d: 'o0' }, null, bluff.DEFAULTS, ['a', 'b']);
+  assert.deepStrictEqual(pts, { a: 0, b: 0, c: 1, d: 0 }, 'a finding the truth and b being fooled pay nothing');
+});
+
 const frag = require('../games/fragments.js');
 test('Fragments: every scene yields distinct four-option questions with a valid answer', () => {
   for (let s = 1; s < 150; s++) {

@@ -93,7 +93,7 @@
       { id: 'write', say: 'You have {writeSec|second} to write a false answer. Make it believable. Make it a lie worth believing.', show: 'steps' },
       { id: 'vote', say: 'Then the truth hides among up to {shown} of your lies. You have {voteSec|second} to find it.', show: 'steps' },
       { id: 'truth', say: 'Find the real answer, and you earn {truth|ticket}. For every player your lie deceives, you earn {fooled|ticket}.', show: 'score' },
-      { id: 'laugh', say: 'And the lie that makes the host laugh the hardest earns {laugh|ticket} more.', show: 'score', if: 'laugh' },
+      { id: 'laugh', say: 'And the lie that makes the birthday pair laugh the hardest earns {laugh|ticket} more.', show: 'score', if: 'laugh' },
       { id: 'begin', say: 'There will be {rounds|question}. Lie well. Let the game... begin.' }
     ],
     phone: [

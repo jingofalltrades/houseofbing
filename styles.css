@@ -290,7 +290,7 @@ html.vct{background:var(--v-ink);background-image:linear-gradient(180deg,rgba(25
 .lbv #app{height:100vh;display:flex;flex-direction:column}
 .lbv #main{flex:1;min-height:0;display:flex;flex-direction:column;padding-bottom:1.2vh}
 .lbv #main[hidden]{display:none}
-.board{list-style:none;margin:0;padding:0;flex:1;min-height:0;display:grid;gap:clamp(6px,1.1vh,14px) clamp(16px,2.4vw,44px);
+.board{--gr:clamp(6px,1.1vh,14px);--gc:clamp(16px,2.4vw,44px);list-style:none;margin:0;padding:0;flex:1;min-height:0;display:grid;gap:var(--gr) var(--gc);
   grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));grid-template-rows:repeat(var(--rows,1),minmax(0,1fr));grid-auto-flow:column;max-height:calc(var(--rows,1)*13vh)}
 .board li{position:relative;container-type:size;min-width:0;min-height:0;display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:stretch;grid-template-rows:minmax(0,1fr);overflow:hidden;
   background:linear-gradient(90deg,var(--v-panel2),var(--v-panel) 70%);clip-path:polygon(0 0,calc(100% - 22px) 0,100% 50%,calc(100% - 22px) 100%,0 100%);
@@ -322,13 +322,20 @@ html.vct{background:var(--v-ink);background-image:linear-gradient(180deg,rgba(25
 .board li.hidden .games{visibility:hidden}
 .board li.just{animation:vslide .7s cubic-bezier(.2,.8,.2,1)}
 @keyframes vslide{0%{transform:translateX(-40px);opacity:0;filter:brightness(2.2)}60%{opacity:1}100%{transform:none;filter:none}}
-@media (prefers-reduced-motion:reduce){.board li{transition:none}.board li.just{animation:none}}
+/* standings reordering between rounds: each row is held at its old place (--dx/--dy, in places), then slides to its new one;
+   rows that climbed pass over the others and flash as they land */
+.board li.mv{--dx:var(--dx0,0);--dy:var(--dy0,0);z-index:1;animation:vmove 1.3s cubic-bezier(.55,0,.2,1) both}
+.board li.mv.up{z-index:2;animation-name:vmove,vland;animation-duration:1.3s,1.8s;animation-timing-function:cubic-bezier(.55,0,.2,1),ease-out}
+@keyframes vmove{0%{transform:translate(calc(var(--dx)*(100% + var(--gc))),calc(var(--dy)*(100% + var(--gr))))}100%{transform:none}}
+@keyframes vland{0%,55%{filter:none}75%{filter:brightness(1.7)}100%{filter:none}}
+@media (prefers-reduced-motion:reduce){.board li{transition:none}.board li.just,.board li.mv{animation:none}}
 .board .empty{grid-column:1/-1;container-type:normal;display:block;background:var(--v-panel);padding:28px;text-align:center;color:var(--v-muted);font-size:18px;clip-path:none}
 .lbv .foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:1.2vh}
 .lbv .ticker{font:700 clamp(12px,1.7vh,18px) 'Barlow Condensed',sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--v-red);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;flex:1}
 @media (max-width:700px){
   .lbv #app{height:auto}
   .board{flex:none;grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row;grid-auto-rows:56px;max-height:none}
+  .board li.mv{--dx:0;--dy:var(--di,0)}
   .v-head{flex-direction:column;align-items:flex-start}.v-headr{align-items:flex-start}
 }
 

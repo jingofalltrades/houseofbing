@@ -10,6 +10,9 @@
   var clean = function (d) { return JSON.parse(JSON.stringify(d)); };
   var CURRENCY = 'tickets';
 
+  /* Playtest rooms (playtest.html): ?pt=1 keeps the room off Your rooms; ?guest=1 opens a plain phone
+     view even on a device that hosts the room; ?me=ID plays as that player in this view only. */
+  var QS = new URLSearchParams(location.search), PT = QS.get('pt') === '1';
   var db = null, fb = null, myId = null, myName = '', isHost = false, isTV = false, tab = 'play', sub = 'run', gotState = false, OFFSET = 0;
   var _dn = Date.now.bind(Date);
   var now = function () { return _dn() + OFFSET; };
@@ -508,7 +511,7 @@
 
   // this phone's player goes on Your rooms (start page), with the room's host code to spot a reused room code
   function recordMe() {
-    if (isTV || !window.HOBRooms) return;
+    if (isTV || PT || !window.HOBRooms) return;
     var me = PL.find(function (p) { return p.id === myId && !p.bot; });
     if (me) HOBRooms.remember(ROOM, { pid: myId, name: me.name, fp: HPIN });
   }
@@ -1289,18 +1292,20 @@
         var muted = !!document.querySelector('.nar-unmute'); // (the browser counts the tap as activation before click fires)
         if (NAR) NAR.unlock(); if (window.HOBExplainer) HOBExplainer.unlock();
         if (muted && tvIntroOn() && !TVN.done) { tvIntroGo(TVN.i); return; }
-        sched(); setTimeout(sched, 300); try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { } });
+        sched(); setTimeout(sched, 300); if (window.top !== window) return; /* framed (playtest.html) */ try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { } });
     } else try {
       myId = localStorage.getItem('mp-id');
       if (!myId) { myId = 'p' + Math.random().toString(36).slice(2, 10) + _dn().toString(36); localStorage.setItem('mp-id', myId); }
       myName = localStorage.getItem('mp-name') || '';
       // opened from Your rooms on a device that played as someone else here: be that player in this room, this tab only
       var asMe = sessionStorage.getItem('hob-me-' + ROOM); if (asMe) { myId = asMe; myName = ''; }
+      if (PT && /^[\w-]{1,40}$/.test(params.get('me') || '')) { myId = params.get('me'); myName = ''; }
     } catch (e) { myId = 'p' + Math.random().toString(36).slice(2, 12); }
     if (!isTV) {
       try { isHost = localStorage.getItem('mp-host-' + ROOM) === '1'; } catch (e) { }
+      if (PT && params.get('guest') === '1') isHost = false;
       var want = params.get('host');
-      if (want && !isHost) {
+      if (want && !isHost && !(PT && params.get('guest') === '1')) {
         // a host link (?host=CODE) or a fresh room (?host=1 before any host code exists): check, then reload clean
         $('#role').textContent = 'checking host code';
         var bare = location.pathname + '?room=' + ROOM;
@@ -1318,7 +1323,7 @@
     if (isHost) {
       try { TAB = sessionStorage.getItem('hob-tab'); if (!TAB) { TAB = 't' + rid(); sessionStorage.setItem('hob-tab', TAB); } } catch (e) { TAB = 't' + rid(); }
     }
-    $('#role').textContent = (isHost ? 'host · ' : 'room ') + ROOM;
+    $('#role').textContent = (PT ? 'playtest · ' : '') + (isHost ? 'host · ' : 'room ') + ROOM;
 
     document.querySelectorAll('#tabs button').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
     $('#subtabs').addEventListener('click', function (e) { var b = e.target.closest('[data-sub]'); if (b) { sub = b.dataset.sub; sched(); } });
@@ -1355,7 +1360,7 @@
         var d = (s.exists && s.data()) || {};
         if (!d.pin) { if (HPIN) { roomGone('Room ' + ROOM + ' was deleted.'); return; } enq(function () { return db.doc('host/pin').set(newPin()); }); return; }
         if (d.pin !== HPIN) { HPIN = String(d.pin); renderInvite(); }
-        if (window.HOBRooms) HOBRooms.remember(ROOM, { host: HPIN, fp: HPIN });
+        if (window.HOBRooms && !PT) HOBRooms.remember(ROOM, { host: HPIN, fp: HPIN });
         LEASE = d.lease || null;
         if (!gotHost) { gotHost = true; beat(); }
         var l = leads(); if (l !== leadWas) { leadWas = l; sched(); }

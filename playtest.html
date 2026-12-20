@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Playtest · The House of Bing</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" class="ptp">
+  <header class="top"><div class="brand">The House of Bing <small>Playtest</small></div><div class="chip" id="role">admin</div></header>
+  <div id="msg"></div>
+
+  <section id="pt-form" hidden>
+    <div class="card">
+      <h2>Jump into any part of the night</h2>
+      <p>Makes a throwaway room with test bots, puts you in as a player and starts what you pick. You see the host screen, your phone and the TV side by side. Bots play along on their own.</p>
+      <div class="fields">
+        <div class="wide"><label for="pt-what">What to try</label><select id="pt-what"></select></div>
+        <div><label for="pt-bots">Test bots</label><input id="pt-bots" type="number" min="1" max="19" value="7"></div>
+        <div><label for="pt-name">Your name</label><input id="pt-name" type="text" maxlength="20" value="Tester"></div>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <label class="check"><input type="checkbox" id="pt-me" checked> I play too (phone view)</label>
+        <label class="check"><input type="checkbox" id="pt-intro"> Play the narrated intro first</label>
+        <label class="check" id="pt-bday-row" hidden><input type="checkbox" id="pt-bday"> I'm a birthday person</label>
+      </div>
+      <p class="hint" id="pt-note"></p>
+      <div class="row" style="margin-top:12px"><button class="btn" id="pt-go">Start playtest</button></div>
+    </div>
+    <div class="card" id="pt-old-card" hidden>
+      <h2>Playtest rooms on this device</h2>
+      <p class="hint">Playtest rooms have codes starting with PT and stay off Your rooms. Ones older than 12 hours are deleted when you open this page.</p>
+      <ul class="plist" id="pt-old"></ul>
+    </div>
+    <p class="hint"><a href="./">Back to the start page</a></p>
+  </section>
+
+  <section id="pt-view" hidden>
+    <div class="pt-bar">
+      <div class="pt-title"><b id="pt-what-t"></b> <span class="hint" id="pt-code-t"></span></div>
+      <div class="pt-tabs" id="pt-tabs">
+        <button data-pane="host" aria-pressed="false">Host</button>
+        <button data-pane="phone" aria-pressed="true">Phone</button>
+        <button data-pane="tv" aria-pressed="false">TV</button>
+      </div>
+      <div class="row">
+        <button class="btn sm ghost" id="pt-again">Start over</button>
+        <button class="btn sm ghost" id="pt-new">Try something else</button>
+        <button class="btn sm" id="pt-end">End and delete room</button>
+      </div>
+    </div>
+    <div class="pt-panes" id="pt-panes">
+      <div class="pt-pane" data-pane="host"><div class="pt-lab">Host <a target="_blank" rel="noopener" data-link="host">open in a tab</a></div><div class="pt-box"><iframe title="Host screen" data-w="430" data-h="900"></iframe></div></div>
+      <div class="pt-pane" data-pane="phone"><div class="pt-lab">Your phone <a target="_blank" rel="noopener" data-link="phone">open in a tab</a></div><div class="pt-box"><iframe title="Your phone" data-w="390" data-h="844"></iframe></div></div>
+      <div class="pt-pane wide" data-pane="tv"><div class="pt-lab">TV <a target="_blank" rel="noopener" data-link="tv">open in a tab</a></div><div class="pt-box"><iframe title="TV screen" data-w="1920" data-h="1080"></iframe></div></div>
+    </div>
+    <p class="hint pt-foot">Run the game from the host pane like on the night (Start round, Next and so on). Shorter timers and other settings are on its Lineup tab. Tap the TV once to turn its sound on.</p>
+  </section>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="admin-config.js"></script>
+<script src="core/admin.js"></script>
+<script src="narration/scripts.js"></script>
+<script src="core/narrator.js"></script>
+<script src="core/store.js"></script>
+<script src="playtest.js"></script>
+<!-- the games, only for their names and defaults (playtest.js stands in for HOB.register) -->
+<script src="games/memory-poker.js"></script>
+<script src="games/party-kit.js"></script>
+<script src="games/house-spy.js"></script>
+<script src="games/sketch-relay.js"></script>
+<script src="games/birthday-bluff.js"></script>
+<script src="games/fragments.js"></script>
+<script src="games/choice.js"></script>
+<script src="games/skill-kit.js"></script>
+<script src="games/sharpshooter.js"></script>
+<script src="games/quick-draw.js"></script>
+<script src="games/shape-shift.js"></script>
+</body>
+</html>

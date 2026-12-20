@@ -1158,3 +1158,21 @@ html.sk-lock,html.sk-lock body{overflow:hidden;overscroll-behavior:none;touch-ac
 .qd-champ{flex:1;display:flex;align-items:center;justify-content:center;gap:5vw}
 .qd-champ .portrait.mini{width:42vh;height:56vh;box-shadow:0 0 0 .8vh #FF4655}
 .qd-champ .qd-name{font-size:12vh;text-align:left;color:#FF4655}
+
+/* Playtest (playtest.html): host, phone and TV frames side by side */
+#app.ptp.on{max-width:none}
+.pt-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.pt-title b{font:800 20px var(--display);letter-spacing:-.01em}
+.pt-tabs{display:flex;gap:6px}
+.pt-tabs button{font:600 14px var(--body);padding:8px 14px;border-radius:0;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.pt-tabs button[aria-pressed="true"]{background:var(--brass);border-color:var(--brass);color:var(--brass-ink)}
+.pt-panes{display:flex;gap:14px;align-items:flex-start;justify-content:center}
+.pt-panes.one{display:block}
+.pt-panes.one .pt-pane{display:flex;flex-direction:column;align-items:center}
+.pt-panes.one .pt-pane.off{display:none}
+.pt-lab{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;display:flex;gap:10px;align-items:baseline}
+.pt-lab a{color:var(--muted);font-weight:500;text-transform:none;letter-spacing:0}
+.pt-box{position:relative;overflow:hidden;border:1px solid var(--line);background:#000}
+.pt-box iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:var(--bg)}
+.pt-foot{margin-top:10px;text-align:center}
+#pt-what{width:100%}
